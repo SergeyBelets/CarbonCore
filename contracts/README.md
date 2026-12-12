@@ -15,3 +15,25 @@ Solidity sources, tests and deploy scripts (Foundry). Target network: Ethereum M
 - `script` — Deploy, ConfigureRoles, WriteConfig (writes addresses into `config/config.js`)
 
 Out of scope: Government role, CommentManager, split/merge/extend, Mock USD, InsuranceManager (external optional module).
+
+## Build and test
+
+```sh
+git submodule update --init --recursive
+cd contracts
+forge build
+forge test
+```
+
+Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts 5.6.1, forge-std 1.18.0.
+
+## Status
+
+| Module | State |
+|---|---|
+| `interfaces/` | all modules drafted |
+| `upgrade/AddressBook` | implemented, tested |
+| `registry/TerritoryRegistry` | implemented, tested (`test/statemachine` covers every status × action, including forbidden ones) |
+| other modules | not started |
+
+`test/utils/TestDoubles.sol` holds test-only stand-ins for modules that do not exist yet. They live only under `test/` and are never deployed.
