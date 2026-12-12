@@ -40,8 +40,11 @@ Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts and Contracts Upgradeabl
 | `registry/TerritoryRegistry` | implemented, tested (full status x action matrix, invariants) |
 | `billing/InvoiceManager` | implemented, tested (full status x action matrix) |
 | `registry/VintageRegistry` | implemented, tested (full status x action matrix) |
-| `issuance/IssuanceManager`, `issuance/VintageToken` | implemented, tested (OTC escrow step of the reversal waits for OTCMarket) |
-| RetirementRegistry, OTCMarket, SponsorshipPolicy | not started |
+| `issuance/IssuanceManager`, `issuance/VintageToken` | implemented, tested |
+| `retirement/RetirementRegistry` | implemented, tested |
+| `market/OTCMarket` | implemented, tested (fiat status x action matrix) |
+| `metatx/SponsorshipPolicy` | implemented, tested |
+| End-to-end lifecycle | `test/integration/FullLifecycle.t.sol` |
 
 Tests use only real contracts. The single test-only contract is `test/utils/TestStablecoin.sol`, a local ERC-20 in place of a mainnet stablecoin; it is never deployed.
 

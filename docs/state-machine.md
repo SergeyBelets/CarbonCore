@@ -110,6 +110,32 @@ Implementation rules (IssuanceManager / VintageToken):
 - Reversal waterfall (shortfall settlement and VVB reversal), over the territory's issued vintages with the affected vintage first: 1) locked buffers; 2) unlocked tokens of the current territory owner; 3) the owner's tokens in OTC escrow (orders force-cancelled). Tokens already sold to others are never burned. Anything not recovered is reported as `unrecovered` in the Reversal event.
 - Shortfall settlement is callable by anyone; VVB reversal by the territory's current accredited VVB.
 - Retirement burns only while the vintage is VERIFIED.
+- Variant A (decision 2026-12-12): a shortfall that the waterfall cannot fully cover is published as `unrecovered` and the vintage still becomes VERIFIED.
+
+## 6. OTC order (`OTCMarket`)
+
+Kinds: MARKET (anyone with the Buyer role), DIRECT (one named buyer address), RFQ (answer to a buyer's request for quote).
+
+Statuses: OPEN → FILLED | CANCELLED (seller) | FORCE_CANCELLED (IssuanceManager reversal). Fiat orders: OPEN → FIAT_PENDING (buyer reserves) → FILLED (seller confirms receipt of fiat) | OPEN (seller rejects).
+
+Implementation rules:
+- The order belongs to the address that escrowed the tokens, not to a participant NFT. The seller needs the Proponent or Buyer role, the buyer needs the Buyer role.
+- Tokens are escrowed in the market on creation (permit supported). Locked buffer cannot be escrowed.
+- Stablecoin cost = ceil(amount x price / 1e18), paid directly to the seller address.
+- Only stablecoin MARKET orders allow partial fills. Fiat, DIRECT and RFQ orders are filled for the full amount.
+- Force-cancel for reversal returns all escrow of the seller's orders (OPEN and FIAT_PENDING) to the seller, so IssuanceManager can burn it.
+
+## 7. Retirement (`RetirementRegistry`)
+
+- Caller needs the Buyer role on its participant NFT; the vintage must be VERIFIED.
+- Beneficiary and purpose are required. The beneficiary is stored on-chain as a string: an organisation name only, never personal data.
+- The record keeps the corresponding-adjustment flag of the vintage at the moment of retirement.
+
+## 8. Sponsorship (`SponsorshipPolicy`)
+
+- Admin sets per-function rules: enabled, required role (0 = any participant profile), daily limit.
+- The limit counts per participant profile per UTC day.
+- Only relayers on the Admin allowlist record usage; a call that is not sponsored reverts.
 
 ## Invariants
 
