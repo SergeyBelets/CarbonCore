@@ -1,0 +1,23 @@
+{
+  "name": "@carboncore/frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --mode local",
+    "build": "tsc --noEmit && vite build --mode mainnet",
+    "build:local": "tsc --noEmit && vite build --mode local",
+    "typecheck": "tsc --noEmit",
+    "check:storage": "node scripts/check-no-storage.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  },
+  "dependencies": {
+    "@reown/appkit": "2.0.0",
+    "@reown/appkit-adapter-wagmi": "2.0.0",
+    "@wagmi/connectors": "8.2.5",
+    "@wagmi/core": "3.6.10",
+    "viem": "2.58.13"
+  }
+}

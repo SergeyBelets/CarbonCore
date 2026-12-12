@@ -33,6 +33,10 @@ export const config = {
       rpcProxyUrl: null,
       // Public relayer endpoint used by the frontend. Must be set before the frontend build.
       relayerUrl: null,
+      // Public GraphQL endpoint of the indexer used by the frontend. Must be set before the frontend build.
+      indexerUrl: null,
+      // Indexer database: "postgres" (connection string from indexer.databaseUrlEnv) or "pglite" (local files).
+      indexerDatabase: "postgres",
       explorerUrl: "https://etherscan.io",
     },
     local: {
@@ -43,6 +47,8 @@ export const config = {
       rpcUrlEnv: "CARBONCORE_LOCAL_RPC_URL",
       rpcProxyUrl: "http://127.0.0.1:8545",
       relayerUrl: "http://127.0.0.1:8787",
+      indexerUrl: "http://127.0.0.1:42069/graphql",
+      indexerDatabase: "pglite",
       explorerUrl: null,
     },
   },
@@ -65,11 +71,20 @@ export const config = {
     maxCallGas: 3000000,
   },
 
+  indexer: {
+    // Environment variable with the Postgres connection string (AWS Secrets Manager injects it).
+    databaseUrlEnv: "CARBONCORE_INDEXER_DATABASE_URL",
+  },
+
   frontend: {
     // Reown (WalletConnect) Cloud project id. Must be set before the frontend build.
     walletConnectProjectId: null,
     locales: ["en", "fr"],
     defaultLocale: "en",
+    // Lifetime of a signed meta-transaction; must exceed relayer.minDeadlineSeconds.
+    metaTxDeadlineSeconds: 600,
+    // Confirmations awaited before a transaction is shown as final.
+    confirmations: 1,
   },
 
   // AddressBook keys and role identifiers mirror contracts/src/libraries.

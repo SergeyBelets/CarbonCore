@@ -9,6 +9,8 @@ export interface NetworkConfig {
   rpcUrlEnv: string;
   rpcProxyUrl: string | null;
   relayerUrl: string | null;
+  indexerUrl: string | null;
+  indexerDatabase: "postgres" | "pglite";
   explorerUrl: string | null;
 }
 
@@ -54,7 +56,14 @@ export declare const config: {
     minDeadlineSeconds: number;
     maxCallGas: number;
   };
-  frontend: { walletConnectProjectId: string | null; locales: string[]; defaultLocale: string };
+  indexer: { databaseUrlEnv: string };
+  frontend: {
+    walletConnectProjectId: string | null;
+    locales: string[];
+    defaultLocale: string;
+    metaTxDeadlineSeconds: number;
+    confirmations: number;
+  };
   moduleKeys: Record<string, string>;
   roles: { proponent: string; expert: string; buyer: string };
 };
