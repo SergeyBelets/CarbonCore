@@ -14,4 +14,4 @@ This `master` branch is a clean rewrite. The previous code base is archived in b
 | `docs/` | documentation |
 | `.github/workflows/` | CI |
 
-Development rules: no browser storage, no hardcoding outside config, no mocks, no fallbacks.
+Development rules: no browser storage in our code (wallet session excepted), no hardcoding outside config, no mocks, no fallbacks.

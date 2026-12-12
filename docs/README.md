@@ -1,3 +1,7 @@
 # docs
 
-Planned: architecture.md, state-machine.md, roles.md, deploy.md, wallets.md.
+- [architecture.md](architecture.md)
+- [state-machine.md](state-machine.md)
+- [roles.md](roles.md)
+- [wallets.md](wallets.md)
+- deploy.md (planned)
