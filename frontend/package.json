@@ -3,11 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --mode local",
+    "dev": "vite --mode anvil",
     "build": "tsc --noEmit && vite build --mode mainnet",
-    "build:local": "tsc --noEmit && vite build --mode local",
+    "build:local": "tsc --noEmit && vite build --mode anvil",
     "typecheck": "tsc --noEmit",
-    "check:storage": "node scripts/check-no-storage.mjs"
+    "check:storage": "node scripts/check-no-storage.mjs",
+    "check:i18n": "node scripts/check-i18n.ts"
   },
   "devDependencies": {
     "typescript": "7.0.2",

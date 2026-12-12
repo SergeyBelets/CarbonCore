@@ -1,12 +1,27 @@
 # frontend
 
-Vite + TypeScript, framework-free.
+Vite + TypeScript, framework-free. Reown AppKit on `@wagmi/core` + `viem`.
 
-- `public/` — static assets (img migrated from main)
-- `src/wallet` — EIP-6963 discovery + WalletConnect (Reown AppKit) on wagmi/viem: MetaMask, Rabby, Trust, Coinbase and others
-- `src/contracts` — typed clients generated from `/abi`, addresses from `config`
-- `src/metatx` — EIP-712 signing, submission to relayer
-- `src/documents` — uploads to documents.carboncore.earth, hash stored on-chain
-- `src/state` — in-memory state only (no localStorage / sessionStorage in our code; the only exception is the internal wallet session of wagmi / AppKit / WalletConnect)
-- `src/pages` — landing, economics, carbon-token, dashboard, territory, issuance, otc, retirement
-- `src/styles` — CSS migrated from main (to be cleaned up)
+- `src/wallet`: EIP-6963 discovery (MetaMask, Rabby, Coinbase, Trust, OKX, Brave) plus WalletConnect v2 (mobile wallets, Ledger Live, Safe). Only the network from the build mode is accepted. On another chain every action is blocked and a switch is offered. A change of account or chain, or a disconnect, resets all state.
+- `src/contracts`: addresses from `config/deployments.json`, ABIs from `/abi`. Pipeline: simulate → decode custom errors → sign (direct, or sponsored through the relayer) → wait for receipt → wait until the indexer has the block → refresh.
+- `src/metatx`: EIP-712 ForwardRequest signing, relayer submission, and the sponsorship check that shows who pays gas.
+- `src/documents`: SHA-256 in the browser → wallet-signed upload link from the backend → PUT to the bucket → hash on-chain. Viewing re-hashes the downloaded file. KYC files open through short-lived links.
+- `src/data`: indexer GraphQL. Every list comes from here; there are no ID loops.
+- `src/state`: in-memory state only.
+- `src/pages`: public (landing, registry, territory, vintage, certificate check); profile and roles; Proponent; VVB; Expert; Admin; OTC; Retirement.
+- `src/i18n`: EN and FR. A missing key throws.
+- `src/ui`: DOM helpers and contract-action forms generated from the ABI.
+
+## Run
+
+```
+npm install                                   # repository root
+npm run dev -w frontend                       # vite --mode anvil (local stack, see indexer/README.md)
+npm run build -w frontend                     # vite build --mode mainnet
+npm run check:storage -w frontend             # our code never touches browser storage
+npm run check:i18n -w frontend                # EN/FR keys complete
+```
+
+The Vite mode is the network name from `config/config.js`. There is no default. A mainnet build needs `rpcProxyUrl`, `backendUrl`, `relayerUrl`, `indexerUrl`, `indexerStatusUrl` and `frontend.walletConnectProjectId` filled in. The documents bucket must allow CORS `PUT` and `GET` from the frontend origin.
+
+Browser storage: our code never uses it, and CI checks that. The only exception is the internal wallet session of wagmi / AppKit / WalletConnect.

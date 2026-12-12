@@ -11,6 +11,7 @@ export interface NetworkConfig {
   relayerUrl: string | null;
   backendUrl: string | null;
   indexerUrl: string | null;
+  indexerStatusUrl: string | null;
   indexerDatabase: "postgres" | "pglite";
   explorerUrl: string | null;
 }
@@ -83,6 +84,7 @@ export declare const config: {
     defaultLocale: string;
     metaTxDeadlineSeconds: number;
     confirmations: number;
+    indexerWaitSeconds: number;
   };
   moduleKeys: Record<string, string>;
   roles: { proponent: string; expert: string; buyer: string };

@@ -1,8 +1,8 @@
 // Local development only: drives the real contracts on anvil through the whole lifecycle so the
-// indexer and the frontend have data to show. Refuses to run on any chain other than the "local" network.
+// indexer and the frontend have data to show. Refuses to run on any chain other than the "anvil" network.
 //
-// Usage: CARBONCORE_LOCAL_RPC_URL=http://127.0.0.1:8545 node scripts/dev/seed-local.ts
-// Requires: `node contracts/script/deploy.mjs local ...`, the Admin Safe acceptOwnership, `forge build`.
+// Usage: CARBONCORE_ANVIL_RPC_URL=http://127.0.0.1:8545 node scripts/dev/seed-anvil.ts
+// Requires: `node contracts/script/deploy.mjs anvil ...`, the Admin Safe acceptOwnership, `forge build`.
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,7 +25,7 @@ import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import * as abis from "../../abi/index.ts";
 import { config, required, selectNetwork } from "../../config/config.js";
 
-const network = selectNetwork("local");
+const network = selectNetwork("anvil");
 const d = network.deployment;
 const rpcUrl = required(process.env[network.rpcUrlEnv], `environment variable ${network.rpcUrlEnv}`);
 const chain = defineChain({
@@ -36,7 +36,7 @@ const chain = defineChain({
 });
 const publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
 const testClient = createTestClient({ chain, mode: "anvil", transport: http(rpcUrl) });
-if ((await publicClient.getChainId()) !== network.chainId) throw new Error("Not the local chain");
+if ((await publicClient.getChainId()) !== network.chainId) throw new Error("Not the anvil chain");
 
 // Anvil deterministic development keys.
 const keys = {

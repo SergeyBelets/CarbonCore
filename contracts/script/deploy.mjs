@@ -4,7 +4,7 @@
 //
 // Usage: node script/deploy.mjs <network> [--replace] -- <forge wallet options>
 //   e.g. node script/deploy.mjs mainnet -- --ledger
-//        node script/deploy.mjs local -- --private-key <anvil key>
+//        node script/deploy.mjs anvil -- --private-key <anvil key>
 //
 // The RPC URL is read from the environment variable named by config.networks.<network>.rpcUrlEnv.
 // An existing deployment entry is never overwritten without --replace.

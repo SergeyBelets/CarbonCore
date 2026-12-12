@@ -8,6 +8,7 @@ import { isSponsored, sendSponsored } from "../metatx/relayer.ts";
 import { getState } from "../state/store.ts";
 import { isRightChain, wagmiConfig } from "../wallet/wallet.ts";
 import { errorAbi, publicClient } from "./contracts.ts";
+import { waitForIndexedBlock } from "../data/indexer.ts";
 
 export interface Call {
   address: Address;
@@ -16,7 +17,7 @@ export interface Call {
   args: readonly unknown[];
 }
 
-export type Stage = "simulating" | "signing" | "pending" | "confirmed";
+export type Stage = "simulating" | "signing" | "pending" | "indexing" | "confirmed";
 
 export interface TxResult {
   hash: Hex;
@@ -59,6 +60,8 @@ export async function execute(call: Call, onStage: (stage: Stage) => void): Prom
   onStage("pending");
   const receipt = await publicClient.waitForTransactionReceipt({ hash, confirmations: config.frontend.confirmations });
   if (receipt.status !== "success") throw new Error(`Transaction ${hash} reverted`);
+  onStage("indexing");
+  await waitForIndexedBlock(receipt.blockNumber);
   onStage("confirmed");
   return { hash, receipt, sponsored };
 }

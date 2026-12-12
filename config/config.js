@@ -36,20 +36,23 @@ export const config = {
       relayerUrl: null,
       // Public GraphQL endpoint of the indexer used by the frontend. Must be set before the frontend build.
       indexerUrl: null,
+      // Indexer status endpoint (indexed block), used to refresh the UI only after a transaction is indexed.
+      indexerStatusUrl: null,
       // Indexer database: "postgres" (connection string from indexer.databaseUrlEnv) or "pglite" (local files).
       indexerDatabase: "postgres",
       explorerUrl: "https://etherscan.io",
     },
-    local: {
+    anvil: {
       chainId: 31337,
       name: "Anvil",
       // Anvil default account #1 acts as the Admin Safe on the local node (account #0 deploys).
       adminSafe: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-      rpcUrlEnv: "CARBONCORE_LOCAL_RPC_URL",
+      rpcUrlEnv: "CARBONCORE_ANVIL_RPC_URL",
       rpcProxyUrl: "http://127.0.0.1:8788/rpc",
       backendUrl: "http://127.0.0.1:8788",
       relayerUrl: "http://127.0.0.1:8787",
       indexerUrl: "http://127.0.0.1:42069/graphql",
+      indexerStatusUrl: "http://127.0.0.1:42069/status",
       indexerDatabase: "pglite",
       explorerUrl: null,
     },
@@ -63,7 +66,7 @@ export const config = {
     // Origins allowed to call the relayer (CORS), per network.
     allowedOrigins: {
       mainnet: ["https://carboncore.earth"],
-      local: ["http://localhost:5173", "http://127.0.0.1:5173"],
+      anvil: ["http://localhost:5173", "http://127.0.0.1:5173"],
     },
     // Request bodies above this size are rejected.
     maxBodyBytes: 65536,
@@ -78,7 +81,7 @@ export const config = {
     portEnv: "CARBONCORE_BACKEND_PORT",
     allowedOrigins: {
       mainnet: ["https://carboncore.earth"],
-      local: ["http://localhost:5173", "http://127.0.0.1:5173"],
+      anvil: ["http://localhost:5173", "http://127.0.0.1:5173"],
     },
     maxBodyBytes: 262144,
     // JSON-RPC methods the public proxy forwards; everything else is refused.
@@ -121,6 +124,8 @@ export const config = {
     metaTxDeadlineSeconds: 600,
     // Confirmations awaited before a transaction is shown as final.
     confirmations: 1,
+    // How long the UI waits for the indexer to reach a confirmed transaction before reporting an error.
+    indexerWaitSeconds: 60,
   },
 
   // AddressBook keys and role identifiers mirror contracts/src/libraries.

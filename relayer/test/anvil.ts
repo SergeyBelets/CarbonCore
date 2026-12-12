@@ -88,8 +88,8 @@ export async function startNode(port: number): Promise<Node> {
 
 export function localChain(rpcUrl: string) {
   return defineChain({
-    id: config.networks.local.chainId,
-    name: config.networks.local.name,
+    id: config.networks.anvil.chainId,
+    name: config.networks.anvil.name,
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [rpcUrl] } },
   });

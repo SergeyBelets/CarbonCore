@@ -24,10 +24,10 @@ GraphQL: `POST /graphql` (CORS open, read-only). Health: `GET /health`, `GET /re
 
 ```
 anvil
-node contracts/script/deploy.mjs local -- --private-key <anvil key 0>
+node contracts/script/deploy.mjs anvil -- --private-key <anvil key 0>
 cast send <addressBook> "acceptOwnership()" --private-key <anvil key 1>
-CARBONCORE_LOCAL_RPC_URL=http://127.0.0.1:8545 node scripts/dev/seed-local.ts   # full lifecycle with real contracts
-CARBONCORE_NETWORK=local CARBONCORE_LOCAL_RPC_URL=http://127.0.0.1:8545 npm run dev -w indexer
+CARBONCORE_ANVIL_RPC_URL=http://127.0.0.1:8545 node scripts/dev/seed-anvil.ts   # full lifecycle with real contracts
+CARBONCORE_NETWORK=anvil CARBONCORE_ANVIL_RPC_URL=http://127.0.0.1:8545 npm run dev -w indexer
 ```
 
-`scripts/dev/seed-local.ts` runs only against the `local` network.
+`scripts/dev/seed-anvil.ts` runs only against the `anvil` network.

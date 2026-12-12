@@ -62,7 +62,7 @@ async function signed(signer: Account, from: Address, to: Address, data: Hex, to
   const deadline = (await now()) + 3600;
   const message = { from, to, value: 0n, gas: 300000n, nonce, deadline, data };
   const signature = await signer.signTypedData!({
-    domain: forwarderDomain(config.contracts.forwarderName, config.networks.local.chainId, d.forwarder),
+    domain: forwarderDomain(config.contracts.forwarderName, config.networks.anvil.chainId, d.forwarder),
     types: forwardRequestTypes,
     primaryType: "ForwardRequest",
     message,
@@ -105,9 +105,9 @@ before(async () => {
   const d = node.deployment;
   const admin = privateKeyToAccount(keys.admin);
 
-  await assert.rejects(assertReady(ctx, config.networks.local.chainId), /not allowed in SponsorshipPolicy/);
+  await assert.rejects(assertReady(ctx, config.networks.anvil.chainId), /not allowed in SponsorshipPolicy/);
   await send(admin, d.sponsorshipPolicy, SponsorshipPolicyAbi, "setRelayer", [relayerAccount.address, true]);
-  await assertReady(ctx, config.networks.local.chainId);
+  await assertReady(ctx, config.networks.anvil.chainId);
   await assert.rejects(assertReady(ctx, 1), /does not match configured 1/);
 
   const updateSel = toFunctionSelector("updateProfile(uint256,bytes32,string)");
@@ -230,7 +230,7 @@ describe("http server", () => {
   test("health reports the relayer and chain", async () => {
     const res = await fetch(`${baseUrl}/health`);
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { relayer: ctx.walletClient.account.address, chainId: config.networks.local.chainId });
+    assert.deepEqual(await res.json(), { relayer: ctx.walletClient.account.address, chainId: config.networks.anvil.chainId });
   });
 
   test("disallowed origin is refused", async () => {

@@ -16,7 +16,7 @@ import { keys, localChain, startNode, type Node } from "../../relayer/test/anvil
 import { createApp, type AppOptions } from "../src/app.ts";
 
 const ORIGIN = "http://allowed.test";
-const chainId = config.networks.local.chainId;
+const chainId = config.networks.anvil.chainId;
 let node: Node;
 let server: Server;
 let base: string;
