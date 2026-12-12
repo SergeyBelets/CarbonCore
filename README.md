@@ -9,6 +9,9 @@ This `master` branch is a clean rewrite. The previous code base is archived in b
 | `config/` | single configuration source |
 | `contracts/` | Solidity modules, tests, deploy scripts |
 | `relayer/` | meta-transaction relayer |
+| `indexer/` | Ponder indexer, GraphQL read API |
+| `backend/` | RPC proxy and document upload / KYC links |
+| `scripts/dev/` | local development tools (anvil only) |
 | `frontend/` | web3 frontend for all wallets |
 | `abi/` | generated ABIs |
 | `shared/` | TypeScript shared by relayer and frontend (EIP-712 forward request) |

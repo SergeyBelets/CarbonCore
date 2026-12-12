@@ -101,7 +101,7 @@ for (const [target, sig] of [
 console.log("Profiles and roles");
 const profiles: Record<string, bigint> = {};
 for (const name of ["proponent", "vvb", "buyer", "expert"] as const) {
-  profiles[name] = (await tx(acc[name], d.participantNft, abis.ParticipantNFTAbi, "createProfile", [h(`kyc:${name}`), `https://${config.project.documentsBucket}/profiles/${name}.json`])) as bigint;
+  profiles[name] = (await tx(acc[name], d.participantNft, abis.ParticipantNFTAbi, "createProfile", [h(`kyc:${name}`), `${config.documents.publicBaseUrl}/${config.documents.publicPrefix}profiles/${name}.json`])) as bigint;
 }
 for (const [name, r] of [["proponent", PROPONENT], ["buyer", BUYER], ["expert", EXPERT], ["proponent", BUYER]] as const) {
   await tx(acc[name], d.roleRegistry, abis.RoleRegistryAbi, "applyForRole", [profiles[name], r, h(`application:${name}`)]);
@@ -114,13 +114,13 @@ console.log("Territory to VALIDATED");
 const T = d.territoryRegistry;
 const territoryId = (await tx(acc.proponent, T, abis.TerritoryRegistryAbi, "createTerritory", [profiles.proponent, h("geometry")])) as bigint;
 for (const type of [1n, 2n]) {
-  await tx(acc.proponent, T, abis.TerritoryRegistryAbi, "addDocument", [territoryId, type, h(`doc:${type}`), `https://${config.project.documentsBucket}/doc-${type}.pdf`]);
+  await tx(acc.proponent, T, abis.TerritoryRegistryAbi, "addDocument", [territoryId, type, h(`doc:${type}`), `${config.documents.publicBaseUrl}/${config.documents.publicPrefix}doc-${type}.pdf`]);
 }
 await tx(acc.proponent, T, abis.TerritoryRegistryAbi, "submit", [territoryId]);
 const invoiceId = (await tx(acc.admin, d.invoiceManager, abis.InvoiceManagerAbi, "issueOnboardingInvoice", [territoryId, usd, parseUnits("1000", 6), h("invoice")])) as bigint;
 await tx(acc.proponent, usd, artifact.abi, "approve", [d.invoiceManager, parseUnits("1000", 6)]);
 await tx(acc.proponent, d.invoiceManager, abis.InvoiceManagerAbi, "payWithStablecoin", [invoiceId, parseUnits("1000", 6)]);
-await tx(acc.proponent, T, abis.TerritoryRegistryAbi, "addDocument", [territoryId, 10n, h("doc:pdd"), `https://${config.project.documentsBucket}/pdd.pdf`]);
+await tx(acc.proponent, T, abis.TerritoryRegistryAbi, "addDocument", [territoryId, 10n, h("doc:pdd"), `${config.documents.publicBaseUrl}/${config.documents.publicPrefix}pdd.pdf`]);
 await tx(acc.proponent, T, abis.TerritoryRegistryAbi, "requestValidation", [territoryId, profiles.vvb, 1n]);
 await tx(acc.vvb, T, abis.TerritoryRegistryAbi, "acceptValidation", [territoryId]);
 await tx(acc.vvb, T, abis.TerritoryRegistryAbi, "validate", [territoryId, 100n, 0, (await now()) + 3n * 365n * DAY, true, h("validation")]);
@@ -131,7 +131,7 @@ await tx(acc.expert, d.invoiceManager, abis.InvoiceManagerAbi, "issueExpertInvoi
 console.log("Vintage ex-ante and issuance");
 const V = d.vintageRegistry;
 const periodStart = (await now()) + 30n * DAY;
-const vintageId = (await tx(acc.proponent, V, abis.VintageRegistryAbi, "submitReport", [territoryId, periodStart, h("forecast"), `https://${config.project.documentsBucket}/forecast.pdf`])) as bigint;
+const vintageId = (await tx(acc.proponent, V, abis.VintageRegistryAbi, "submitReport", [territoryId, periodStart, h("forecast"), `${config.documents.publicBaseUrl}/${config.documents.publicPrefix}forecast.pdf`])) as bigint;
 await tx(acc.vvb, V, abis.VintageRegistryAbi, "startVerification", [vintageId]);
 await tx(acc.vvb, V, abis.VintageRegistryAbi, "authorize", [vintageId, 10000n, 1000]);
 const token = (await tx(acc.proponent, d.issuanceManager, abis.IssuanceManagerAbi, "issue", [vintageId])) as Address;
@@ -153,7 +153,7 @@ console.log("Ex-post: monitoring after the period");
 const v = (await publicClient.readContract({ address: V, abi: abis.VintageRegistryAbi, functionName: "getVintage", args: [vintageId] })) as { periodEnd: bigint };
 await testClient.setNextBlockTimestamp({ timestamp: BigInt(v.periodEnd) + 1n });
 await testClient.mine({ blocks: 1 });
-await tx(acc.proponent, V, abis.VintageRegistryAbi, "submitMonitoringReport", [vintageId, h("monitoring"), `https://${config.project.documentsBucket}/monitoring.pdf`]);
+await tx(acc.proponent, V, abis.VintageRegistryAbi, "submitMonitoringReport", [vintageId, h("monitoring"), `${config.documents.publicBaseUrl}/${config.documents.publicPrefix}monitoring.pdf`]);
 await tx(acc.vvb, V, abis.VintageRegistryAbi, "verifyMonitoring", [vintageId, 10000n]);
 
 console.log("Retirement");

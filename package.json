@@ -6,6 +6,7 @@
     "config",
     "relayer",
     "frontend",
-    "indexer"
+    "indexer",
+    "backend"
   ]
 }

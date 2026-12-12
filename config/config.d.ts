@@ -9,6 +9,7 @@ export interface NetworkConfig {
   rpcUrlEnv: string;
   rpcProxyUrl: string | null;
   relayerUrl: string | null;
+  backendUrl: string | null;
   indexerUrl: string | null;
   indexerDatabase: "postgres" | "pglite";
   explorerUrl: string | null;
@@ -39,7 +40,7 @@ export interface SelectedNetwork extends NetworkConfig {
 }
 
 export declare const config: {
-  project: { name: string; documentsBucket: string };
+  project: { name: string };
   contracts: {
     forwarderName: string;
     participantNftName: string;
@@ -55,6 +56,25 @@ export declare const config: {
     maxBodyBytes: number;
     minDeadlineSeconds: number;
     maxCallGas: number;
+  };
+  backend: {
+    portEnv: string;
+    allowedOrigins: Record<string, string[]>;
+    maxBodyBytes: number;
+    rpcMethods: string[];
+    rpcMaxBatch: number;
+  };
+  documents: {
+    bucket: string;
+    region: string | null;
+    publicBaseUrl: string;
+    publicPrefix: string;
+    kycPrefix: string;
+    uploadUrlTtlSeconds: number;
+    kycDownloadUrlTtlSeconds: number;
+    maxSizeBytes: number;
+    signatureMaxAgeSeconds: number;
+    contentTypes: string[];
   };
   indexer: { databaseUrlEnv: string };
   frontend: {

@@ -8,7 +8,6 @@ import deployments from "./deployments.json" with { type: "json" };
 export const config = {
   project: {
     name: "CarbonCore",
-    documentsBucket: "documents.carboncore.earth",
   },
 
   // Constructor parameters of the contracts, used by the deploy script.
@@ -31,6 +30,8 @@ export const config = {
       rpcUrlEnv: "CARBONCORE_MAINNET_RPC_URL",
       // Public RPC proxy of the CarbonCore backend used by the frontend. Must be set before the frontend build.
       rpcProxyUrl: null,
+      // Public endpoint of the CarbonCore backend (document upload links). Must be set before the frontend build.
+      backendUrl: null,
       // Public relayer endpoint used by the frontend. Must be set before the frontend build.
       relayerUrl: null,
       // Public GraphQL endpoint of the indexer used by the frontend. Must be set before the frontend build.
@@ -45,7 +46,8 @@ export const config = {
       // Anvil default account #1 acts as the Admin Safe on the local node (account #0 deploys).
       adminSafe: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
       rpcUrlEnv: "CARBONCORE_LOCAL_RPC_URL",
-      rpcProxyUrl: "http://127.0.0.1:8545",
+      rpcProxyUrl: "http://127.0.0.1:8788/rpc",
+      backendUrl: "http://127.0.0.1:8788",
       relayerUrl: "http://127.0.0.1:8787",
       indexerUrl: "http://127.0.0.1:42069/graphql",
       indexerDatabase: "pglite",
@@ -69,6 +71,40 @@ export const config = {
     minDeadlineSeconds: 120,
     // Gas limit of a forwarded call accepted by the relayer.
     maxCallGas: 3000000,
+  },
+
+  backend: {
+    // Environment variable with the listen port.
+    portEnv: "CARBONCORE_BACKEND_PORT",
+    allowedOrigins: {
+      mainnet: ["https://carboncore.earth"],
+      local: ["http://localhost:5173", "http://127.0.0.1:5173"],
+    },
+    maxBodyBytes: 262144,
+    // JSON-RPC methods the public proxy forwards; everything else is refused.
+    rpcMethods: [
+      "eth_chainId", "eth_blockNumber", "eth_call", "eth_estimateGas", "eth_gasPrice", "eth_maxPriorityFeePerGas",
+      "eth_feeHistory", "eth_getBalance", "eth_getCode", "eth_getTransactionCount", "eth_getBlockByNumber",
+      "eth_getBlockByHash", "eth_getTransactionByHash", "eth_getTransactionReceipt", "eth_getStorageAt", "net_version",
+    ],
+    rpcMaxBatch: 20,
+  },
+
+  documents: {
+    bucket: "documents.carboncore.earth",
+    // AWS region of the bucket. Must be set before the backend starts. Credentials come from the AWS runtime role.
+    region: null,
+    // Public base URL of documents (the URI stored on-chain is publicBaseUrl + "/" + key).
+    publicBaseUrl: "https://documents.carboncore.earth",
+    // Key prefixes: public-by-link documents and private KYC documents.
+    publicPrefix: "documents/",
+    kycPrefix: "kyc/",
+    uploadUrlTtlSeconds: 300,
+    kycDownloadUrlTtlSeconds: 120,
+    maxSizeBytes: 52428800,
+    // A wallet-signed request older than this is refused.
+    signatureMaxAgeSeconds: 300,
+    contentTypes: ["application/pdf", "image/png", "image/jpeg", "application/json", "application/geo+json", "application/zip"],
   },
 
   indexer: {
