@@ -1,0 +1,10 @@
+{
+  "name": "@carboncore/config",
+  "private": true,
+  "type": "module",
+  "main": "config.js",
+  "exports": {
+    ".": "./config.js",
+    "./deployments.json": "./deployments.json"
+  }
+}

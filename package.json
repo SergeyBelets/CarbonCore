@@ -1,0 +1,6 @@
+{
+  "name": "carboncore",
+  "private": true,
+  "type": "module",
+  "workspaces": ["config", "relayer"]
+}

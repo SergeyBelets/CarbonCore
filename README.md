@@ -11,8 +11,11 @@ This `master` branch is a clean rewrite. The previous code base is archived in b
 | `relayer/` | meta-transaction relayer |
 | `frontend/` | web3 frontend for all wallets |
 | `abi/` | generated ABIs |
+| `shared/` | TypeScript shared by relayer and frontend (EIP-712 forward request) |
 | `docs/` | documentation |
 | `.github/workflows/` | CI |
+
+JavaScript packages are npm workspaces: run `npm install` in the repository root.
 
 Development rules: no browser storage in our code (wallet session excepted), no hardcoding outside config, no mocks, no fallbacks.
 

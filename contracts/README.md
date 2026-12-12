@@ -27,6 +27,18 @@ forge test
 
 Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts and Contracts Upgradeable 5.6.1 (upgradeable flavour only for the VintageToken clone initializer), forge-std 1.18.0.
 
+## Deploy
+
+```
+forge build
+node script/deploy.mjs <network> -- <forge wallet options>   # e.g. mainnet -- --ledger
+node script/export-abi.mjs                                     # refresh /abi
+```
+
+`deploy.mjs` takes every parameter from `config/config.js`, runs `script/Deploy.s.sol` and writes the addresses to `config/deployments.json` (it refuses to overwrite an existing network without `--replace`). The RPC URL comes from the environment variable named in the config.
+
+`Deploy.s.sol` deploys the forwarder, the AddressBook and all modules, registers the modules and starts the two-step hand-over of the AddressBook to the Admin Safe. Until the Safe calls `acceptOwnership()` the deployer remains Admin. Reference data (treasury, stablecoins, issuance lead time, document types, standards, sponsorship rules, relayers) is then set by the Admin Safe.
+
 ## Status
 
 | Module | State |
@@ -44,6 +56,7 @@ Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts and Contracts Upgradeabl
 | `retirement/RetirementRegistry` | implemented, tested |
 | `market/OTCMarket` | implemented, tested (fiat status x action matrix) |
 | `metatx/SponsorshipPolicy` | implemented, tested |
+| `script/Deploy.s.sol` | implemented, tested (`test/deploy`, anvil) |
 | End-to-end lifecycle | `test/integration/FullLifecycle.t.sol` |
 
 Tests use only real contracts. The single test-only contract is `test/utils/TestStablecoin.sol`, a local ERC-20 in place of a mainnet stablecoin; it is never deployed.

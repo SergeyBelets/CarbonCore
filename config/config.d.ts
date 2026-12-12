@@ -1,0 +1,63 @@
+// Type declarations for config.js (the configuration itself lives only in config.js).
+
+type Address = `0x${string}`;
+
+export interface NetworkConfig {
+  chainId: number;
+  name: string;
+  adminSafe: Address | null;
+  rpcUrlEnv: string;
+  rpcProxyUrl: string | null;
+  relayerUrl: string | null;
+  explorerUrl: string | null;
+}
+
+export interface Deployment {
+  chainId: number;
+  startBlock: number;
+  forwarder: Address;
+  addressBook: Address;
+  participantNft: Address;
+  roleRegistry: Address;
+  referenceRegistry: Address;
+  standardsRegistry: Address;
+  territoryRegistry: Address;
+  vintageRegistry: Address;
+  invoiceManager: Address;
+  vintageTokenImplementation: Address;
+  issuanceManager: Address;
+  retirementRegistry: Address;
+  otcMarket: Address;
+  sponsorshipPolicy: Address;
+}
+
+export interface SelectedNetwork extends NetworkConfig {
+  name: string;
+  deployment: Deployment;
+}
+
+export declare const config: {
+  project: { name: string; documentsBucket: string };
+  contracts: {
+    forwarderName: string;
+    participantNftName: string;
+    participantNftSymbol: string;
+    tokenNamePrefix: string;
+    tokenSymbolPrefix: string;
+  };
+  networks: Record<string, NetworkConfig>;
+  relayer: {
+    privateKeyEnv: string;
+    portEnv: string;
+    allowedOrigins: Record<string, string[]>;
+    maxBodyBytes: number;
+    minDeadlineSeconds: number;
+    maxCallGas: number;
+  };
+  frontend: { walletConnectProjectId: string | null; locales: string[]; defaultLocale: string };
+  moduleKeys: Record<string, string>;
+  roles: { proponent: string; expert: string; buyer: string };
+};
+
+export declare function selectNetwork(name: string, options?: { requireDeployment?: boolean }): SelectedNetwork;
+export declare function required<T>(value: T | null | undefined, path: string): T;
