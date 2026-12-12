@@ -8,11 +8,13 @@ interface IReferenceRegistry {
     error ZeroAddress();
     error InactiveDocumentType(uint256 documentTypeId);
     error TreasuryNotSet();
+    error IssuanceLeadTimeNotSet();
 
     event DocumentTypeSet(uint256 indexed documentTypeId, bool active, string name);
     event OnboardingDocumentTypesSet(uint256[] documentTypeIds);
     event StablecoinSet(address indexed token, bool accepted);
     event TreasurySet(address indexed previous, address indexed current);
+    event IssuanceLeadTimeSet(uint64 leadTime);
 
     function setDocumentType(uint256 documentTypeId, bool active, string calldata name) external;
 
@@ -22,6 +24,11 @@ interface IReferenceRegistry {
     function setStablecoin(address token, bool accepted) external;
 
     function setTreasury(address treasury) external;
+
+    /// @notice How long before a vintage period starts its forecast report may be submitted.
+    function setIssuanceLeadTime(uint64 leadTime) external;
+
+    function issuanceLeadTime() external view returns (uint64);
 
     function isDocumentType(uint256 documentTypeId) external view returns (bool);
 

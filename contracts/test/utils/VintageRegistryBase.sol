@@ -11,6 +11,8 @@ import {ModuleKeys} from "../../src/libraries/ModuleKeys.sol";
 abstract contract VintageRegistryBase is TerritoryRegistryBase {
     uint64 internal constant YEAR = 365 days;
     uint64 internal constant TERM = 3 * YEAR;
+    uint64 internal constant LEAD = 60 days;
+    uint64 internal constant OFFSET = 30 days;
     uint256 internal constant TONNES = 1_000;
     uint16 internal constant BUFFER_BPS = 1_500;
     address internal token = makeAddr("vintageToken");
@@ -20,16 +22,22 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
     function setUp() public virtual override {
         super.setUp();
         vintages = new VintageRegistry(IAddressBook(address(book)), address(forwarder));
-        vm.prank(admin);
+        vm.startPrank(admin);
         book.setModule(ModuleKeys.VINTAGE_REGISTRY, address(vintages));
+        refs.setIssuanceLeadTime(LEAD);
+        vm.stopPrank();
     }
 
-    /// @dev Validated territory with a 3-year term; time is moved to the end of the first year.
+    /// @dev Validated territory with a 3-year term starting now.
     function _validatedFor(ITerritoryRegistry.Article6Mode mode) internal returns (uint256 id) {
         id = _toUnderValidation();
         vm.prank(vvb);
         registry.validate(id, METHOD_S1, mode, uint64(block.timestamp) + TERM, true, HASH);
-        vm.warp(block.timestamp + YEAR);
+    }
+
+    /// @dev First forecast period start: OFFSET after validation (inside the lead window).
+    function _firstStart(uint256 id) internal view returns (uint64) {
+        return _validFrom(id) + OFFSET;
     }
 
     function _validFrom(uint256 id) internal view returns (uint64) {
@@ -51,7 +59,7 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
         returns (uint256 vintageId)
     {
         uint256 id = _validatedFor(mode);
-        vintageId = _submit(id, _validFrom(id));
+        vintageId = _submit(id, _firstStart(id));
         if (s == IVintageRegistry.VintageStatus.REPORT_SUBMITTED) return vintageId;
         vm.prank(vvb);
         vintages.startVerification(vintageId);
@@ -77,6 +85,21 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
         vm.prank(issuanceManager);
         vintages.markIssued(vintageId, token);
         if (s == IVintageRegistry.VintageStatus.ISSUED) return vintageId;
-        revert("unsupported vintage status");
+
+        vm.warp(vintages.getVintage(vintageId).periodEnd);
+        vm.prank(proponent);
+        vintages.submitMonitoringReport(vintageId, HASH, URI);
+        if (s == IVintageRegistry.VintageStatus.MONITORING_SUBMITTED) return vintageId;
+        vm.startPrank(vvb);
+        if (s == IVintageRegistry.VintageStatus.MONITORING_REVISION) {
+            vintages.requestMonitoringRevision(vintageId, HASH);
+        } else if (s == IVintageRegistry.VintageStatus.SHORTFALL) {
+            vintages.verifyMonitoring(vintageId, TONNES - 100);
+        } else if (s == IVintageRegistry.VintageStatus.VERIFIED) {
+            vintages.verifyMonitoring(vintageId, TONNES);
+        } else {
+            revert("unsupported vintage status");
+        }
+        vm.stopPrank();
     }
 }

@@ -15,6 +15,8 @@ contract ReferenceRegistry is IReferenceRegistry, ModuleBase {
         uint256[] onboardingDocumentTypes;
         mapping(address token => bool accepted) stablecoins;
         address treasury;
+        uint64 issuanceLeadTime;
+        bool issuanceLeadTimeSet;
     }
 
     // keccak256(abi.encode(uint256(keccak256("carboncore.storage.ReferenceRegistry")) - 1)) & ~bytes32(uint256(0xff))
@@ -53,6 +55,21 @@ contract ReferenceRegistry is IReferenceRegistry, ModuleBase {
         address previous = $.treasury;
         $.treasury = treasury_;
         emit TreasurySet(previous, treasury_);
+    }
+
+    /// @inheritdoc IReferenceRegistry
+    function setIssuanceLeadTime(uint64 leadTime) external onlyAdmin {
+        ReferenceRegistryStorage storage $ = _storage();
+        $.issuanceLeadTime = leadTime;
+        $.issuanceLeadTimeSet = true;
+        emit IssuanceLeadTimeSet(leadTime);
+    }
+
+    /// @inheritdoc IReferenceRegistry
+    function issuanceLeadTime() external view returns (uint64) {
+        ReferenceRegistryStorage storage $ = _storage();
+        if (!$.issuanceLeadTimeSet) revert IssuanceLeadTimeNotSet();
+        return $.issuanceLeadTime;
     }
 
     /// @inheritdoc IReferenceRegistry

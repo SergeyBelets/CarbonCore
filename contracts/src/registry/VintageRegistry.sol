@@ -8,14 +8,18 @@ import {ITerritoryRegistry} from "../interfaces/ITerritoryRegistry.sol";
 import {IRoleRegistry} from "../interfaces/IRoleRegistry.sol";
 import {ModuleKeys} from "../libraries/ModuleKeys.sol";
 import {Roles} from "../libraries/Roles.sol";
+import {VintagePeriod} from "../libraries/VintagePeriod.sol";
+import {IReferenceRegistry} from "../interfaces/IReferenceRegistry.sol";
 
 /// @title VintageRegistry
-/// @notice Vintage state machine, see docs/state-machine.md section 2.
-///         — -> REPORT_SUBMITTED (Proponent) -> UNDER_VERIFICATION (VVB) <-> REVISION
+/// @notice Vintage state machine, see docs/state-machine.md section 2. Ex-ante issuance:
+///         — -> REPORT_SUBMITTED (forecast, Proponent) -> UNDER_VERIFICATION (VVB) <-> REVISION
 ///         UNDER_VERIFICATION -> REJECTED (VVB) -> REPORT_SUBMITTED (Proponent)
 ///         UNDER_VERIFICATION -> AUTHORIZED (VVB) [-> ART6_ATTESTED (Admin, 6.2/6.4)] -> ISSUED (IssuanceManager)
+///         Ex-post, after the period ends:
+///         ISSUED -> MONITORING_SUBMITTED (Proponent) <-> MONITORING_REVISION (VVB)
+///         MONITORING_SUBMITTED -> VERIFIED | SHORTFALL (VVB); SHORTFALL -> VERIFIED (IssuanceManager, after reversal)
 contract VintageRegistry is IVintageRegistry, ModuleBase {
-    uint64 public constant PERIOD_LENGTH = 365 days;
     uint16 public constant BPS = 10_000;
 
     /// @custom:storage-location erc7201:carboncore.storage.VintageRegistry
@@ -43,11 +47,13 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         _requireProponent(territoryId, t);
         _requireReport(reportHash, uri);
 
-        uint64 periodEnd = periodStart + PERIOD_LENGTH;
+        uint64 periodEnd = VintagePeriod.endOf(periodStart);
         if (periodStart < t.validFrom || periodEnd > t.validUntil) {
             revert PeriodOutsideValidity(periodStart, periodEnd, t.validFrom, t.validUntil);
         }
-        if (periodEnd > block.timestamp) revert PeriodNotEnded(periodEnd);
+        if (periodStart <= block.timestamp) revert PeriodAlreadyStarted(periodStart);
+        uint64 leadTime = IReferenceRegistry(_module(ModuleKeys.REFERENCE_REGISTRY)).issuanceLeadTime();
+        if (periodStart - block.timestamp > leadTime) revert TooEarly(periodStart, periodStart - leadTime);
 
         VintageRegistryStorage storage $ = _storage();
         uint256[] storage ids = $.territoryVintages[territoryId];
@@ -172,6 +178,55 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         emit VintageIssued(vintageId, token);
     }
 
+    /// @inheritdoc IVintageRegistry
+    function markShortfallSettled(uint256 vintageId) external {
+        _requireModule(ModuleKeys.ISSUANCE_MANAGER);
+        Vintage storage v = _vintage(vintageId);
+        _requireStatus(vintageId, v, VintageStatus.SHORTFALL);
+        _setStatus(vintageId, v, VintageStatus.VERIFIED);
+        emit ShortfallSettled(vintageId, v.shortfallTonnes);
+    }
+
+    // ------------------------------------------------------------------
+    // Ex-post monitoring
+    // ------------------------------------------------------------------
+
+    /// @inheritdoc IVintageRegistry
+    function submitMonitoringReport(uint256 vintageId, bytes32 reportHash, string calldata uri) external {
+        Vintage storage v = _vintage(vintageId);
+        if (v.status != VintageStatus.ISSUED && v.status != VintageStatus.MONITORING_REVISION) {
+            revert InvalidVintageStatus(vintageId, v.status);
+        }
+        _requireProponent(v.territoryId, _territoryRegistry().getTerritory(v.territoryId));
+        _requireReport(reportHash, uri);
+        if (block.timestamp < v.periodEnd) revert PeriodNotEnded(v.periodEnd);
+        v.monitoringReportHash = reportHash;
+        _setStatus(vintageId, v, VintageStatus.MONITORING_SUBMITTED);
+        emit MonitoringReportSubmitted(vintageId, reportHash, uri);
+    }
+
+    /// @inheritdoc IVintageRegistry
+    function requestMonitoringRevision(uint256 vintageId, bytes32 commentHash) external {
+        Vintage storage v = _vintage(vintageId);
+        _requireStatus(vintageId, v, VintageStatus.MONITORING_SUBMITTED);
+        uint256 vvbTokenId = _requireTerritoryVvb(vintageId, v);
+        if (commentHash == bytes32(0)) revert EmptyHash();
+        _setStatus(vintageId, v, VintageStatus.MONITORING_REVISION);
+        emit MonitoringRevisionRequested(vintageId, vvbTokenId, commentHash);
+    }
+
+    /// @inheritdoc IVintageRegistry
+    function verifyMonitoring(uint256 vintageId, uint256 actualTonnes) external {
+        Vintage storage v = _vintage(vintageId);
+        _requireStatus(vintageId, v, VintageStatus.MONITORING_SUBMITTED);
+        uint256 vvbTokenId = _requireTerritoryVvb(vintageId, v);
+        uint256 shortfall = actualTonnes < v.tonnes ? v.tonnes - actualTonnes : 0;
+        v.actualTonnes = actualTonnes;
+        v.shortfallTonnes = shortfall;
+        _setStatus(vintageId, v, shortfall == 0 ? VintageStatus.VERIFIED : VintageStatus.SHORTFALL);
+        emit MonitoringVerified(vintageId, vvbTokenId, actualTonnes, shortfall);
+    }
+
     // ------------------------------------------------------------------
     // Anyone
     // ------------------------------------------------------------------
@@ -212,6 +267,11 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     /// @inheritdoc IVintageRegistry
     function statusOf(uint256 vintageId) external view returns (VintageStatus) {
         return _vintage(vintageId).status;
+    }
+
+    /// @inheritdoc IVintageRegistry
+    function isRetirable(uint256 vintageId) external view returns (bool) {
+        return _vintage(vintageId).status == VintageStatus.VERIFIED;
     }
 
     /// @inheritdoc IVintageRegistry

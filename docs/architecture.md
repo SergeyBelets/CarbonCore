@@ -52,7 +52,7 @@ Tests: `test/unit`, `test/statemachine` (every transition, including forbidden o
 
 - Article 6 mode: none / 6.2 / 6.4, chosen before issuance (by the VVB where it decides). For 6.2/6.4 an Admin attestation (LoA hash, CA flag) is required before issuance.
 - 1 token = 1 tCO2e, decimals 18, whole tonnes only.
-- Vintage = monitoring period of exactly one year. One issuance per vintage. One ERC-20 per (territory, vintage).
+- Vintage = one-year period (calendar year when it starts on 1 January UTC, otherwise 365 days). Issued ex-ante, before the period starts, on a VVB-verified forecast; after the period an actual monitoring report is verified, a shortfall is reversed, and only then tokens can be retired. One issuance per vintage. One ERC-20 per (territory, vintage).
 - The Proponent issues, within the VVB authorization (volume, buffer percentage).
 - Buffer: set by the VVB before issuance, held by the owner as a locked non-transferable balance. Released when the territory is EXPIRED. On reversal (VVB decision) the buffer is burned first, then unsold owner tokens of that territory, including tokens in OTC escrow (orders are cancelled).
 

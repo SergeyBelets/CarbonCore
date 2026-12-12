@@ -6,7 +6,8 @@ import {IVintageRegistry} from "../../src/interfaces/IVintageRegistry.sol";
 import {ITerritoryRegistry} from "../../src/interfaces/ITerritoryRegistry.sol";
 
 /// @notice Exhaustive status x action matrix for VintageRegistry on an Article 6.2 territory
-///         (so that every status, including ART6_ATTESTED, is reachable).
+///         (so that every status, including ART6_ATTESTED, is reachable). Every cell is checked
+///         after the period has ended, so time never decides; only the status does.
 contract VintageStateMachineTest is VintageRegistryBase {
     enum Action {
         RESUBMIT,
@@ -15,15 +16,20 @@ contract VintageStateMachineTest is VintageRegistryBase {
         REJECT,
         AUTHORIZE,
         ATTEST,
-        MARK_ISSUED
+        MARK_ISSUED,
+        SUBMIT_MONITORING,
+        REQUEST_MONITORING_REVISION,
+        VERIFY_MONITORING,
+        SETTLE_SHORTFALL
     }
 
     uint256 internal constant ACTIONS = uint256(type(Action).max) + 1;
+    uint256 internal constant STATUSES = uint256(type(IVintageRegistry.VintageStatus).max);
 
     function _allowed(IVintageRegistry.VintageStatus s, Action a)
         internal
         pure
-        returns (bool ok, IVintageRegistry.VintageStatus to)
+        returns (bool, IVintageRegistry.VintageStatus)
     {
         if (s == IVintageRegistry.VintageStatus.REPORT_SUBMITTED && a == Action.START_VERIFICATION) {
             return (true, IVintageRegistry.VintageStatus.UNDER_VERIFICATION);
@@ -45,12 +51,25 @@ contract VintageStateMachineTest is VintageRegistryBase {
         if (s == IVintageRegistry.VintageStatus.ART6_ATTESTED && a == Action.MARK_ISSUED) {
             return (true, IVintageRegistry.VintageStatus.ISSUED);
         }
+        if (
+            (s == IVintageRegistry.VintageStatus.ISSUED || s == IVintageRegistry.VintageStatus.MONITORING_REVISION)
+                && a == Action.SUBMIT_MONITORING
+        ) return (true, IVintageRegistry.VintageStatus.MONITORING_SUBMITTED);
+        if (s == IVintageRegistry.VintageStatus.MONITORING_SUBMITTED) {
+            if (a == Action.REQUEST_MONITORING_REVISION) {
+                return (true, IVintageRegistry.VintageStatus.MONITORING_REVISION);
+            }
+            if (a == Action.VERIFY_MONITORING) return (true, IVintageRegistry.VintageStatus.VERIFIED);
+        }
+        if (s == IVintageRegistry.VintageStatus.SHORTFALL && a == Action.SETTLE_SHORTFALL) {
+            return (true, IVintageRegistry.VintageStatus.VERIFIED);
+        }
         return (false, s);
     }
 
     function test_matrix_everyStatusEveryAction() public {
         uint256 checked;
-        for (uint256 si = 1; si <= uint256(IVintageRegistry.VintageStatus.ISSUED); ++si) {
+        for (uint256 si = 1; si <= STATUSES; ++si) {
             for (uint256 ai; ai < ACTIONS; ++ai) {
                 uint256 snap = vm.snapshotState();
                 _checkCell(IVintageRegistry.VintageStatus(si), Action(ai));
@@ -58,12 +77,13 @@ contract VintageStateMachineTest is VintageRegistryBase {
                 ++checked;
             }
         }
-        assertEq(checked, 7 * ACTIONS);
+        assertEq(checked, STATUSES * ACTIONS);
     }
 
     function _checkCell(IVintageRegistry.VintageStatus s, Action a) internal {
         uint256 vintageId = _vintageTo(s, ITerritoryRegistry.Article6Mode.ARTICLE_6_2);
         assertEq(uint256(_vStatus(vintageId)), uint256(s), "driver reached wrong status");
+        vm.warp(vintages.getVintage(vintageId).periodEnd);
         (address actor, bytes memory data) = _call(a, vintageId);
         vm.prank(actor);
         (bool ok, bytes memory ret) = address(vintages).call(data);
@@ -97,9 +117,19 @@ contract VintageStateMachineTest is VintageRegistryBase {
         } else if (a == Action.ATTEST) {
             actor = admin;
             data = abi.encodeCall(IVintageRegistry.attestArticle6, (vintageId, HASH, true));
-        } else {
+        } else if (a == Action.MARK_ISSUED) {
             actor = issuanceManager;
             data = abi.encodeCall(IVintageRegistry.markIssued, (vintageId, token));
+        } else if (a == Action.SUBMIT_MONITORING) {
+            actor = proponent;
+            data = abi.encodeCall(IVintageRegistry.submitMonitoringReport, (vintageId, HASH, URI));
+        } else if (a == Action.REQUEST_MONITORING_REVISION) {
+            data = abi.encodeCall(IVintageRegistry.requestMonitoringRevision, (vintageId, HASH));
+        } else if (a == Action.VERIFY_MONITORING) {
+            data = abi.encodeCall(IVintageRegistry.verifyMonitoring, (vintageId, TONNES));
+        } else {
+            actor = issuanceManager;
+            data = abi.encodeCall(IVintageRegistry.markShortfallSettled, (vintageId));
         }
     }
 }

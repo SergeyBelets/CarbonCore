@@ -36,25 +36,45 @@ Overlap and legacy-duplicate warnings are off-chain and non-blocking; the VVB re
 
 ## 2. Vintage (`VintageRegistry`)
 
+Vintages are issued **ex-ante** (before the period starts) and checked **ex-post** (after it ends). Decisions 2026-12-12.
+
+### Ex-ante: forecast and issuance
+
 | From → To | Actor | Condition |
 |---|---|---|
-| — → REPORT_SUBMITTED | Proponent | territory VALIDATED; one-year period inside validity; no overlap with previous periods |
+| — → REPORT_SUBMITTED | Proponent | forecast report; territory VALIDATED; period inside [validFrom, validUntil]; period not started; submitted no earlier than `issuanceLeadTime` (Admin, ReferenceRegistry) before its start; no overlap with other vintages |
 | REPORT_SUBMITTED → UNDER_VERIFICATION | territory VVB | |
 | UNDER_VERIFICATION ⇄ REVISION | VVB / Proponent | |
 | UNDER_VERIFICATION → REJECTED | VVB | |
-| REJECTED → REPORT_SUBMITTED | Proponent | resubmission allowed |
-| UNDER_VERIFICATION → AUTHORIZED | VVB | volume tCO2e, buffer % |
+| REJECTED → REPORT_SUBMITTED | Proponent | resubmission under the same vintage id |
+| UNDER_VERIFICATION → AUTHORIZED | VVB | forecast volume tCO2e, buffer % |
 | AUTHORIZED → ART6_ATTESTED | Admin | only for 6.2 / 6.4 |
-| AUTHORIZED / ART6_ATTESTED → ISSUED | Proponent | final; one per vintage |
+| AUTHORIZED / ART6_ATTESTED → ISSUED | Proponent (via IssuanceManager) | one per vintage; allowed even after the territory expired, if authorized |
 
-Validation expiring during verification: verification completes if the period is inside the validity term.
+### Ex-post: actual monitoring
 
-Implementation rules (VintageRegistry):
-- Period = [periodStart, periodStart + 365 days). It must lie inside [validFrom, validUntil] of the territory (validFrom = moment of VALIDATED), must have ended (`periodEnd <= now`) and must not overlap any other vintage of the territory, including rejected ones (a rejected vintage is resubmitted under the same id).
-- Reports can be submitted while the territory is VALIDATED or EXPIRED (so the last year ending exactly at validUntil can be reported). During revalidation (VVB_REQUESTED and later) vintages are frozen.
-- VVB actions require the caller to hold the territory's current VVB NFT, accredited for the territory standard. A vintage verified by a VVB that later lost accreditation is returned to REPORT_SUBMITTED by `resetForNewVvb` (callable by anyone) from UNDER_VERIFICATION, REVISION, AUTHORIZED or ART6_ATTESTED; issued vintages are never touched.
+| From → To | Actor | Condition |
+|---|---|---|
+| ISSUED / MONITORING_REVISION → MONITORING_SUBMITTED | Proponent | actual monitoring report; period has ended |
+| MONITORING_SUBMITTED → MONITORING_REVISION | territory VVB | comment hash |
+| MONITORING_SUBMITTED → VERIFIED | territory VVB | actual ≥ issued; surplus is not issued |
+| MONITORING_SUBMITTED → SHORTFALL | territory VVB | actual < issued; shortfall = issued − actual |
+| SHORTFALL → VERIFIED | IssuanceManager | after the shortfall has been reversed (buffer first, then unsold owner tokens) |
+
+Retirement is allowed only for VERIFIED vintages (`isRetirable`). Tokens can be traded from ISSUED.
+
+### Period
+
+- A period starting exactly on 1 January 00:00:00 UTC is a calendar year (365 or 366 days). Any other start: 365 days.
+- validFrom = moment the territory became VALIDATED.
+
+### Implementation rules (VintageRegistry)
+
+- During revalidation (territory VVB_REQUESTED and later) vintages are frozen.
+- VVB actions require the caller to hold the territory's current VVB NFT, accredited for the territory standard. A vintage verified by a VVB that later lost accreditation is returned to REPORT_SUBMITTED by `resetForNewVvb` (callable by anyone) from UNDER_VERIFICATION, REVISION, AUTHORIZED or ART6_ATTESTED; issued vintages are never reset. Ex-post checks are done by the territory's current VVB.
 - Authorization: whole tonnes > 0, buffer 0 ≤ bufferBps < 10000. Standard, methodology and Article 6 mode are snapshotted from the territory at authorization.
 - Article 6.2 / 6.4: ISSUED only from ART6_ATTESTED. Mode NONE: ISSUED from AUTHORIZED, attestation is refused.
+- Resubmission after REJECTED is not time-limited; the VVB decides.
 
 ## 3. Invoice (`InvoiceManager`, Admin and Expert)
 
@@ -89,6 +109,7 @@ The buffer is released once the validity term under which the vintage was issued
 - A territory is pinned to one standard forever.
 - One ISSUED per (territory, vintage).
 - Mint only by the Proponent at AUTHORIZED / ART6_ATTESTED.
+- Retirement only at VERIFIED.
 - Admin does not change production statuses.
 - Every transition emits an event.
 - Territory owner = current holder of the NFT.
