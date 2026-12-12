@@ -102,7 +102,14 @@ A new application (→ APPLIED) is allowed from NONE, REJECTED and REVOKED.
 
 LOCKED → RELEASED (territory EXPIRED) | CANCELLED (reversal by VVB).
 
-The buffer is released once the validity term under which the vintage was issued has ended, even if the territory has since gone to revalidation (decision 2026-12-12).
+The buffer is released once the validity term under which the vintage was issued has ended, even if the territory has since gone to revalidation (decision 2026-12-12), and only after the vintage is VERIFIED ex-post (so it still covers a shortfall).
+
+Implementation rules (IssuanceManager / VintageToken):
+- Issued amount = tonnes x 1e18. Buffer = ceil(tonnes x bufferBps / 10000) whole tonnes, locked at the address of the territory owner at issuance; the rest is minted unlocked to the same address.
+- Locked buffer cannot be transferred, retired or burned except by IssuanceManager.
+- Reversal waterfall (shortfall settlement and VVB reversal), over the territory's issued vintages with the affected vintage first: 1) locked buffers; 2) unlocked tokens of the current territory owner; 3) the owner's tokens in OTC escrow (orders force-cancelled). Tokens already sold to others are never burned. Anything not recovered is reported as `unrecovered` in the Reversal event.
+- Shortfall settlement is callable by anyone; VVB reversal by the territory's current accredited VVB.
+- Retirement burns only while the vintage is VERIFIED.
 
 ## Invariants
 

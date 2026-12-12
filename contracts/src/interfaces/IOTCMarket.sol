@@ -48,11 +48,11 @@ interface IOTCMarket {
 
     function cancel(uint256 orderId) external;
 
-    /// @notice IssuanceManager only: cancels the seller's escrowed orders for a token and
-    ///         burns the escrowed amount on reversal.
+    /// @notice IssuanceManager only: force-cancels the seller's open orders for a token and returns up to
+    ///         maxAmount of escrow to the seller, who is then burned by IssuanceManager. Returns the amount returned.
     function forceCancelForReversal(address vintageToken, address seller, uint256 maxAmount)
         external
-        returns (uint256 burned);
+        returns (uint256 returned);
 
     function getOrder(uint256 orderId) external view returns (Order memory);
 }

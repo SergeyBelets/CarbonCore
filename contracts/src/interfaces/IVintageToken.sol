@@ -7,7 +7,7 @@ import {ITerritoryRegistry} from "./ITerritoryRegistry.sol";
 
 /// @title IVintageToken
 /// @notice ERC-20 (EIP-1167 clone) per (territory, vintage). 1 token = 1 tCO2e, decimals 18.
-///         Buffer is a locked, non-transferable balance of the owner.
+///         The buffer is a locked, non-transferable balance of the address it was minted to.
 interface IVintageToken is IERC20, IERC20Permit {
     enum BufferStatus {
         NONE,
@@ -28,28 +28,42 @@ interface IVintageToken is IERC20, IERC20Permit {
         bool correspondingAdjustment;
     }
 
-    event BufferStatusChanged(address indexed holder, BufferStatus from, BufferStatus to, uint256 amount);
+    error AlreadyMinted();
+    error InsufficientUnlockedBalance(address holder, uint256 unlocked, uint256 needed);
+    error InvalidBufferStatus(BufferStatus current);
+    error BufferExceeded(uint256 locked, uint256 requested);
+    error NotRetirable(uint256 vintageId);
+    error ZeroAddress();
 
-    function initialize(Metadata calldata metadata, string calldata name, string calldata symbol) external;
+    event BufferStatusChanged(address indexed holder, BufferStatus from, BufferStatus to, uint256 locked);
 
-    /// @notice IssuanceManager only.
+    /// @notice IssuanceManager only, once, right after cloning.
+    function initialize(Metadata calldata metadata_, string calldata name_, string calldata symbol_) external;
+
+    /// @notice IssuanceManager only, once. Mints netAmount free and bufferAmount locked to `to`.
     function mint(address to, uint256 netAmount, uint256 bufferAmount) external;
 
-    /// @notice IssuanceManager only.
-    function releaseBuffer(address holder) external;
+    /// @notice IssuanceManager only: LOCKED -> RELEASED, the buffer becomes freely transferable.
+    function releaseBuffer() external;
 
-    /// @notice IssuanceManager only (reversal).
-    function burnBuffer(address holder, uint256 amount) external;
+    /// @notice IssuanceManager only (reversal): burns locked buffer; LOCKED -> CANCELLED when it reaches zero.
+    function burnBuffer(uint256 amount) external;
 
-    /// @notice IssuanceManager only (reversal of unsold tokens).
+    /// @notice IssuanceManager only (reversal of unsold tokens): burns from the holder's unlocked balance.
     function burnForReversal(address holder, uint256 amount) external;
 
-    /// @notice RetirementRegistry only.
+    /// @notice RetirementRegistry only, and only while the vintage is retirable (VERIFIED).
     function burnForRetirement(address holder, uint256 amount) external;
+
+    function bufferHolder() external view returns (address);
+
+    function lockedBalance() external view returns (uint256);
 
     function lockedBalanceOf(address holder) external view returns (uint256);
 
-    function bufferStatus(address holder) external view returns (BufferStatus);
+    function unlockedBalanceOf(address holder) external view returns (uint256);
+
+    function bufferStatus() external view returns (BufferStatus);
 
     function metadata() external view returns (Metadata memory);
 }

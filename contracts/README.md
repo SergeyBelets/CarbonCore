@@ -25,7 +25,7 @@ forge build
 forge test
 ```
 
-Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts 5.6.1, forge-std 1.18.0.
+Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts and Contracts Upgradeable 5.6.1 (upgradeable flavour only for the VintageToken clone initializer), forge-std 1.18.0.
 
 ## Status
 
@@ -40,7 +40,8 @@ Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts 5.6.1, forge-std 1.18.0.
 | `registry/TerritoryRegistry` | implemented, tested (full status x action matrix, invariants) |
 | `billing/InvoiceManager` | implemented, tested (full status x action matrix) |
 | `registry/VintageRegistry` | implemented, tested (full status x action matrix) |
-| IssuanceManager, VintageToken, RetirementRegistry, OTCMarket, SponsorshipPolicy | not started |
+| `issuance/IssuanceManager`, `issuance/VintageToken` | implemented, tested (OTC escrow step of the reversal waits for OTCMarket) |
+| RetirementRegistry, OTCMarket, SponsorshipPolicy | not started |
 
 Tests use only real contracts. The single test-only contract is `test/utils/TestStablecoin.sol`, a local ERC-20 in place of a mainnet stablecoin; it is never deployed.
 
