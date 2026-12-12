@@ -1,9 +1,10 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity 0.8.33;
 
 import {IERC721Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {TerritoryRegistryBase} from "../utils/TerritoryRegistryBase.sol";
 import {ITerritoryRegistry} from "../../src/interfaces/ITerritoryRegistry.sol";
+import {IInvoiceManager} from "../../src/interfaces/IInvoiceManager.sol";
 import {IAddressBook} from "../../src/interfaces/IAddressBook.sol";
 import {TerritoryRegistry} from "../../src/registry/TerritoryRegistry.sol";
 import {AddressBook} from "../../src/upgrade/AddressBook.sol";
@@ -57,8 +58,8 @@ contract TerritoryRegistryTest is TerritoryRegistryBase {
     }
 
     function test_create_multipleProfilesPerAddress() public {
-        uint256 second = nft.mint(proponent);
-        roles.setRole(second, Roles.PROPONENT, true);
+        uint256 second = _profile(proponent);
+        _grantRole(second, Roles.PROPONENT);
         vm.startPrank(proponent);
         uint256 a = registry.createTerritory(proponentToken, GEOMETRY);
         uint256 b = registry.createTerritory(second, GEOMETRY);
@@ -142,6 +143,7 @@ contract TerritoryRegistryTest is TerritoryRegistryBase {
     }
 
     function test_submit_withEmptyOnboardingSet() public {
+        vm.prank(admin);
         refs.setOnboardingDocumentTypes(new uint256[](0));
         uint256 id = _create();
         vm.prank(proponent);
@@ -158,7 +160,7 @@ contract TerritoryRegistryTest is TerritoryRegistryBase {
         vm.prank(proponent);
         registry.withdrawSubmission(id);
         assertEq(uint256(_status(id)), uint256(ITerritoryRegistry.TerritoryStatus.DRAFT));
-        assertEq(invoices.cancelCount(), 0);
+        assertEq(invoices.invoiceCount(), 0);
     }
 
     function test_withdraw_fromInvoiced_cancelsInvoice() public {
@@ -166,8 +168,8 @@ contract TerritoryRegistryTest is TerritoryRegistryBase {
         vm.prank(proponent);
         registry.withdrawSubmission(id);
         assertEq(uint256(_status(id)), uint256(ITerritoryRegistry.TerritoryStatus.DRAFT));
-        assertEq(invoices.cancelCount(), 1);
-        assertEq(invoices.lastCancelledTerritory(), id);
+        uint256 invoiceId = invoices.onboardingInvoiceOf(id);
+        assertEq(uint256(invoices.getInvoice(invoiceId).status), uint256(IInvoiceManager.InvoiceStatus.CANCELLED));
     }
 
     function test_withdraw_thenResubmit() public {
@@ -341,7 +343,7 @@ contract TerritoryRegistryTest is TerritoryRegistryBase {
 
     function test_vvbLosesAccreditation_cannotAct() public {
         uint256 id = _toUnderValidation();
-        roles.setAccreditation(vvbToken, STANDARD_1, false);
+        _revokeAccreditation(vvbToken, STANDARD_1);
         vm.prank(vvb);
         vm.expectRevert(abi.encodeWithSelector(ITerritoryRegistry.VvbNotAccredited.selector, vvbToken, STANDARD_1));
         registry.requestRevision(id, HASH);
@@ -380,7 +382,8 @@ contract TerritoryRegistryTest is TerritoryRegistryBase {
 
     function test_proponentRoleRevoked_blocksActions() public {
         uint256 id = _create();
-        roles.setRole(proponentToken, Roles.PROPONENT, false);
+        vm.prank(admin);
+        roles.revokeRole(proponentToken, Roles.PROPONENT, HASH);
         vm.prank(proponent);
         vm.expectRevert(
             abi.encodeWithSelector(ITerritoryRegistry.MissingRole.selector, proponentToken, Roles.PROPONENT)

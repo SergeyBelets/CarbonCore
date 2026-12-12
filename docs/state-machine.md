@@ -26,6 +26,12 @@ Every transition emits an event. There is no generic `setStatus`. Admin does not
 
 VVB revoked when vintages were already issued: issued tokens are untouched, the territory stays VALIDATED, unissued vintages return to REPORT_SUBMITTED for the new VVB.
 
+Implementation rules (TerritoryRegistry):
+- A revoked VVB is removed by `applyVvbRevocation(territoryId)`, callable by anyone (no loops over territories).
+- A new VVB of the same standard is assigned with `reassignVvb` (VVB_REQUESTED or VALIDATED with no VVB).
+- `recordIssuance` is accepted for any territory that has been validated at least once; the vintage period check belongs to VintageRegistry.
+- Documents can be added in DRAFT, ONBOARDED, REVISION and EXPIRED.
+
 Overlap and legacy-duplicate warnings are off-chain and non-blocking; the VVB records `warningsReviewed` at VALIDATED.
 
 ## 2. Vintage (`VintageRegistry`)
@@ -52,13 +58,24 @@ Validation expiring during verification: verification completes if the period is
 
 An Admin invoice moves the territory; an Expert invoice does not.
 
+Implementation rules (InvoiceManager):
+- Onboarding payments go to the treasury; Expert payments go to the current holder of the Expert NFT.
+- Partial stablecoin payments accumulate; the invoice settles when the paid total reaches the amount.
+- An onboarding invoice is cancelled only through territory withdrawal (SUBMITTED / INVOICED -> DRAFT); Admin cannot cancel it directly.
+- A partially paid invoice cannot be cancelled, so a territory with a partially paid onboarding invoice cannot be withdrawn.
+- One open onboarding invoice per territory.
+
 ## 4. Role / accreditation (`RoleRegistry`)
 
 APPLIED → APPROVED | REJECTED (Admin); APPROVED → REVOKED (Admin). VVB accreditation is per standard.
 
+A new application (→ APPLIED) is allowed from NONE, REJECTED and REVOKED.
+
 ## 5. Buffer
 
 LOCKED → RELEASED (territory EXPIRED) | CANCELLED (reversal by VVB).
+
+The buffer is released once the validity term under which the vintage was issued has ended, even if the territory has since gone to revalidation (decision 2026-12-12).
 
 ## Invariants
 

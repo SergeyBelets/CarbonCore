@@ -15,3 +15,5 @@ This `master` branch is a clean rewrite. The previous code base is archived in b
 | `.github/workflows/` | CI |
 
 Development rules: no browser storage in our code (wallet session excepted), no hardcoding outside config, no mocks, no fallbacks.
+
+License: proprietary, Copyright (c) 2026 CarbonCore. All rights reserved. See [LICENSE](LICENSE).

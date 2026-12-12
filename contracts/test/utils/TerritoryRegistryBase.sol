@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity 0.8.33;
 
 import {Test} from "forge-std/Test.sol";
@@ -9,13 +9,12 @@ import {ITerritoryRegistry} from "../../src/interfaces/ITerritoryRegistry.sol";
 import {IAddressBook} from "../../src/interfaces/IAddressBook.sol";
 import {ModuleKeys} from "../../src/libraries/ModuleKeys.sol";
 import {Roles} from "../../src/libraries/Roles.sol";
-import {
-    TestParticipantNFT,
-    TestRoleRegistry,
-    TestReferenceRegistry,
-    TestStandardsRegistry,
-    TestInvoiceManager
-} from "./TestDoubles.sol";
+import {ParticipantNFT} from "../../src/access/ParticipantNFT.sol";
+import {RoleRegistry} from "../../src/access/RoleRegistry.sol";
+import {ReferenceRegistry} from "../../src/registry/ReferenceRegistry.sol";
+import {StandardsRegistry} from "../../src/registry/StandardsRegistry.sol";
+import {InvoiceManager} from "../../src/billing/InvoiceManager.sol";
+import {TestStablecoin} from "./TestStablecoin.sol";
 
 abstract contract TerritoryRegistryBase is Test {
     // Test-data identifiers (test fixtures, not production configuration).
@@ -48,11 +47,14 @@ abstract contract TerritoryRegistryBase is Test {
     AddressBook internal book;
     TerritoryRegistry internal registry;
     ERC2771Forwarder internal forwarder;
-    TestParticipantNFT internal nft;
-    TestRoleRegistry internal roles;
-    TestReferenceRegistry internal refs;
-    TestStandardsRegistry internal standards;
-    TestInvoiceManager internal invoices;
+    ParticipantNFT internal nft;
+    RoleRegistry internal roles;
+    ReferenceRegistry internal refs;
+    StandardsRegistry internal standards;
+    InvoiceManager internal invoices;
+    TestStablecoin internal usd;
+    address internal treasury = makeAddr("treasury");
+    uint256 internal constant FEE = 1_000e6;
 
     uint256 internal proponentToken;
     uint256 internal vvbToken;
@@ -64,34 +66,28 @@ abstract contract TerritoryRegistryBase is Test {
         book = new AddressBook(admin);
         forwarder = new ERC2771Forwarder("CarbonCoreForwarder");
         registry = new TerritoryRegistry(IAddressBook(address(book)), address(forwarder));
-        nft = new TestParticipantNFT();
-        roles = new TestRoleRegistry();
-        refs = new TestReferenceRegistry();
-        standards = new TestStandardsRegistry();
-        invoices = new TestInvoiceManager();
+        nft = new ParticipantNFT(IAddressBook(address(book)), address(forwarder), "CarbonCore Participant", "CCP");
+        roles = new RoleRegistry(IAddressBook(address(book)), address(forwarder));
+        refs = new ReferenceRegistry(IAddressBook(address(book)), address(forwarder));
+        standards = new StandardsRegistry(IAddressBook(address(book)), address(forwarder));
+        invoices = new InvoiceManager(IAddressBook(address(book)), address(forwarder));
+        usd = new TestStablecoin();
 
         vm.startPrank(admin);
         book.setModule(ModuleKeys.PARTICIPANT_NFT, address(nft));
         book.setModule(ModuleKeys.ROLE_REGISTRY, address(roles));
         book.setModule(ModuleKeys.REFERENCE_REGISTRY, address(refs));
         book.setModule(ModuleKeys.STANDARDS_REGISTRY, address(standards));
+        book.setModule(ModuleKeys.TERRITORY_REGISTRY, address(registry));
         book.setModule(ModuleKeys.INVOICE_MANAGER, address(invoices));
         book.setModule(ModuleKeys.ISSUANCE_MANAGER, issuanceManager);
-        vm.stopPrank();
 
-        proponentToken = nft.mint(proponent);
-        vvbToken = nft.mint(vvb);
-        vvb2Token = nft.mint(vvb2);
-        vvbS2Token = nft.mint(vvbS2);
-        roles.setRole(proponentToken, Roles.PROPONENT, true);
-        roles.setAccreditation(vvbToken, STANDARD_1, true);
-        roles.setAccreditation(vvb2Token, STANDARD_1, true);
-        roles.setAccreditation(vvbS2Token, STANDARD_2, true);
-
-        refs.setDocumentType(DOC_GEOMETRY, true);
-        refs.setDocumentType(DOC_TITLE, true);
-        refs.setDocumentType(DOC_PDD_S1, true);
-        refs.setDocumentType(DOC_PDD_S2, true);
+        refs.setTreasury(treasury);
+        refs.setStablecoin(address(usd), true);
+        refs.setDocumentType(DOC_GEOMETRY, true, "Geometry");
+        refs.setDocumentType(DOC_TITLE, true, "Title deed");
+        refs.setDocumentType(DOC_PDD_S1, true, "PDD S1");
+        refs.setDocumentType(DOC_PDD_S2, true, "PDD S2");
         uint256[] memory onboarding = new uint256[](2);
         onboarding[0] = DOC_GEOMETRY;
         onboarding[1] = DOC_TITLE;
@@ -101,11 +97,49 @@ abstract contract TerritoryRegistryBase is Test {
         s1[0] = DOC_PDD_S1;
         uint256[] memory s2 = new uint256[](1);
         s2[0] = DOC_PDD_S2;
-        standards.setStandard(STANDARD_1, true, s1);
-        standards.setStandard(STANDARD_2, true, s2);
-        standards.setStandard(STANDARD_INACTIVE, false, s1);
-        standards.setMethodology(STANDARD_1, METHOD_S1, true);
-        standards.setMethodology(STANDARD_2, METHOD_S2, true);
+        standards.setStandard(STANDARD_1, true, "Standard 1", s1);
+        standards.setStandard(STANDARD_2, true, "Standard 2", s2);
+        standards.setStandard(STANDARD_INACTIVE, false, "Inactive", s1);
+        standards.setMethodology(STANDARD_1, METHOD_S1, true, "Method S1");
+        standards.setMethodology(STANDARD_2, METHOD_S2, true, "Method S2");
+        vm.stopPrank();
+
+        proponentToken = _profile(proponent);
+        vvbToken = _profile(vvb);
+        vvb2Token = _profile(vvb2);
+        vvbS2Token = _profile(vvbS2);
+        _grantRole(proponentToken, Roles.PROPONENT);
+        _accredit(vvbToken, STANDARD_1);
+        _accredit(vvb2Token, STANDARD_1);
+        _accredit(vvbS2Token, STANDARD_2);
+    }
+
+    // ------------------------------------------------------------------
+    // Participants
+    // ------------------------------------------------------------------
+
+    function _profile(address who) internal returns (uint256 tokenId) {
+        vm.prank(who);
+        tokenId = nft.createProfile(keccak256(abi.encode("kyc", who)), "ipfs://profile");
+    }
+
+    function _grantRole(uint256 tokenId, bytes32 role) internal {
+        vm.prank(nft.ownerOf(tokenId));
+        roles.applyForRole(tokenId, role, HASH);
+        vm.prank(admin);
+        roles.approveRole(tokenId, role);
+    }
+
+    function _accredit(uint256 tokenId, uint256 standardId) internal {
+        vm.prank(nft.ownerOf(tokenId));
+        roles.applyForAccreditation(tokenId, standardId, HASH);
+        vm.prank(admin);
+        roles.approveAccreditation(tokenId, standardId);
+    }
+
+    function _revokeAccreditation(uint256 tokenId, uint256 standardId) internal {
+        vm.prank(admin);
+        roles.revokeAccreditation(tokenId, standardId, HASH);
     }
 
     // ------------------------------------------------------------------
@@ -132,20 +166,22 @@ abstract contract TerritoryRegistryBase is Test {
 
     function _toInvoiced() internal returns (uint256 id) {
         id = _toSubmitted();
-        vm.prank(address(invoices));
-        registry.onOnboardingInvoiceIssued(id);
+        vm.prank(admin);
+        invoices.issueOnboardingInvoice(id, address(usd), FEE, HASH);
     }
 
     function _toPaid() internal returns (uint256 id) {
         id = _toInvoiced();
-        vm.prank(address(invoices));
-        registry.onOnboardingPaymentClaimed(id);
+        uint256 invoiceId = invoices.onboardingInvoiceOf(id);
+        vm.prank(proponent);
+        invoices.claimFiatPayment(invoiceId, HASH);
     }
 
     function _toOnboarded() internal returns (uint256 id) {
         id = _toPaid();
-        vm.prank(address(invoices));
-        registry.onOnboardingConfirmed(id);
+        uint256 invoiceId = invoices.onboardingInvoiceOf(id);
+        vm.prank(admin);
+        invoices.confirmPayment(invoiceId);
         _addDoc(id, DOC_PDD_S1);
     }
 

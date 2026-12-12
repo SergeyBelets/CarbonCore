@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity 0.8.33;
 
 /// @title ModuleKeys

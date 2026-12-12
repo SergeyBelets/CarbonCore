@@ -1,9 +1,14 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity ^0.8.24;
 
 /// @title IReferenceRegistry
 /// @notice Admin-managed reference data: document types, accepted stablecoins, treasury.
 interface IReferenceRegistry {
+    error ZeroId();
+    error ZeroAddress();
+    error InactiveDocumentType(uint256 documentTypeId);
+    error TreasuryNotSet();
+
     event DocumentTypeSet(uint256 indexed documentTypeId, bool active, string name);
     event OnboardingDocumentTypesSet(uint256[] documentTypeIds);
     event StablecoinSet(address indexed token, bool accepted);

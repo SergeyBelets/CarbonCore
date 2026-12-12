@@ -33,7 +33,16 @@ Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts 5.6.1, forge-std 1.18.0.
 |---|---|
 | `interfaces/` | all modules drafted |
 | `upgrade/AddressBook` | implemented, tested |
-| `registry/TerritoryRegistry` | implemented, tested (`test/statemachine` covers every status × action, including forbidden ones) |
-| other modules | not started |
+| `access/ParticipantNFT` | implemented, tested |
+| `access/RoleRegistry` | implemented, tested (full status x action matrix) |
+| `registry/ReferenceRegistry` | implemented, tested |
+| `registry/StandardsRegistry` | implemented, tested |
+| `registry/TerritoryRegistry` | implemented, tested (full status x action matrix, invariants) |
+| `billing/InvoiceManager` | implemented, tested (full status x action matrix) |
+| VintageRegistry, IssuanceManager, VintageToken, RetirementRegistry, OTCMarket, SponsorshipPolicy | not started |
 
-`test/utils/TestDoubles.sol` holds test-only stand-ins for modules that do not exist yet. They live only under `test/` and are never deployed.
+Tests use only real contracts. The single test-only contract is `test/utils/TestStablecoin.sol`, a local ERC-20 in place of a mainnet stablecoin; it is never deployed.
+
+## License
+
+Proprietary, see `/LICENSE`. SPDX identifier: `LicenseRef-CarbonCore-Proprietary`.

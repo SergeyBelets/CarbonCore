@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity ^0.8.24;
 
 /// @title IRoleRegistry
@@ -12,6 +12,11 @@ interface IRoleRegistry {
         REJECTED,
         REVOKED
     }
+
+    error UnknownRole(bytes32 role);
+    error UnknownStandard(uint256 standardId);
+    error InvalidRoleStatus(uint256 tokenId, bytes32 role, RoleStatus current);
+    error InvalidAccreditationStatus(uint256 tokenId, uint256 standardId, RoleStatus current);
 
     event RoleStatusChanged(uint256 indexed tokenId, bytes32 indexed role, RoleStatus from, RoleStatus to);
     event AccreditationStatusChanged(

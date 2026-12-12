@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity 0.8.33;
 
 import {TerritoryRegistryBase} from "../utils/TerritoryRegistryBase.sol";
@@ -7,7 +7,7 @@ import {ITerritoryRegistry} from "../../src/interfaces/ITerritoryRegistry.sol";
 /// @notice VVB accreditation revocation and VVB reassignment (docs/state-machine.md section 1).
 contract TerritoryVvbRevocationTest is TerritoryRegistryBase {
     function _revoke() internal {
-        roles.setAccreditation(vvbToken, STANDARD_1, false);
+        _revokeAccreditation(vvbToken, STANDARD_1);
     }
 
     function _assertRevokedToRequested(uint256 id, ITerritoryRegistry.TerritoryStatus from) internal {
@@ -92,7 +92,7 @@ contract TerritoryVvbRevocationTest is TerritoryRegistryBase {
         for (uint256 i; i < forbidden.length; ++i) {
             uint256 snap = vm.snapshotState();
             // drivers need the VVB accredited to reach later statuses
-            roles.setAccreditation(vvbToken, STANDARD_1, true);
+            if (!roles.isAccreditedVvb(vvbToken, STANDARD_1)) _accredit(vvbToken, STANDARD_1);
             uint256 id = _driveTo(forbidden[i]);
             _revoke();
             vm.expectRevert(abi.encodeWithSelector(ITerritoryRegistry.InvalidStatus.selector, id, forbidden[i]));
