@@ -49,6 +49,13 @@ Overlap and legacy-duplicate warnings are off-chain and non-blocking; the VVB re
 
 Validation expiring during verification: verification completes if the period is inside the validity term.
 
+Implementation rules (VintageRegistry):
+- Period = [periodStart, periodStart + 365 days). It must lie inside [validFrom, validUntil] of the territory (validFrom = moment of VALIDATED), must have ended (`periodEnd <= now`) and must not overlap any other vintage of the territory, including rejected ones (a rejected vintage is resubmitted under the same id).
+- Reports can be submitted while the territory is VALIDATED or EXPIRED (so the last year ending exactly at validUntil can be reported). During revalidation (VVB_REQUESTED and later) vintages are frozen.
+- VVB actions require the caller to hold the territory's current VVB NFT, accredited for the territory standard. A vintage verified by a VVB that later lost accreditation is returned to REPORT_SUBMITTED by `resetForNewVvb` (callable by anyone) from UNDER_VERIFICATION, REVISION, AUTHORIZED or ART6_ATTESTED; issued vintages are never touched.
+- Authorization: whole tonnes > 0, buffer 0 ≤ bufferBps < 10000. Standard, methodology and Article 6 mode are snapshotted from the territory at authorization.
+- Article 6.2 / 6.4: ISSUED only from ART6_ATTESTED. Mode NONE: ISSUED from AUTHORIZED, attestation is refused.
+
 ## 3. Invoice (`InvoiceManager`, Admin and Expert)
 
 - ISSUED → PAYMENT_CLAIMED (payer, fiat) → CONFIRMED (issuer)

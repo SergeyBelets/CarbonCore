@@ -38,6 +38,7 @@ interface ITerritoryRegistry {
         uint256 vvbTokenId;
         uint256 methodologyId;
         Article6Mode article6Mode;
+        uint64 validFrom;
         uint64 validUntil;
         bool warningsReviewed;
         uint256 issuedVintages;

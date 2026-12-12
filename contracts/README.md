@@ -39,7 +39,8 @@ Toolchain: Foundry, solc 0.8.33, OpenZeppelin Contracts 5.6.1, forge-std 1.18.0.
 | `registry/StandardsRegistry` | implemented, tested |
 | `registry/TerritoryRegistry` | implemented, tested (full status x action matrix, invariants) |
 | `billing/InvoiceManager` | implemented, tested (full status x action matrix) |
-| VintageRegistry, IssuanceManager, VintageToken, RetirementRegistry, OTCMarket, SponsorshipPolicy | not started |
+| `registry/VintageRegistry` | implemented, tested (full status x action matrix) |
+| IssuanceManager, VintageToken, RetirementRegistry, OTCMarket, SponsorshipPolicy | not started |
 
 Tests use only real contracts. The single test-only contract is `test/utils/TestStablecoin.sol`, a local ERC-20 in place of a mainnet stablecoin; it is never deployed.
 

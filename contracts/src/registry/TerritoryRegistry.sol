@@ -218,6 +218,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
 
         t.methodologyId = methodologyId;
         t.article6Mode = article6Mode;
+        t.validFrom = uint64(block.timestamp);
         t.validUntil = validUntil;
         t.warningsReviewed = true;
         t.standardPinned = true;
