@@ -6,7 +6,7 @@
 
 Every application selects its network explicitly by name with `selectNetwork(name)`. There is no default network. Unknown names, missing deployments and unset values (`null`) throw.
 
-Value that must still be filled in before the mainnet frontend build: `frontend.walletConnectProjectId`.
+All mainnet values are set. The mainnet frontend build works once `config/deployments.json` has the "mainnet" entry written by the deploy script.
 
 Mainnet endpoints: `api.carboncore.earth` (backend: `/rpc` proxy and document links), `relayer.carboncore.earth`, `indexer.carboncore.earth` (`/graphql`, `/status`). Each needs DNS and TLS pointing to its service.
 
