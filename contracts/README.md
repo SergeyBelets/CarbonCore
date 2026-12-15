@@ -39,6 +39,17 @@ node script/export-abi.mjs                                     # refresh /abi
 
 `Deploy.s.sol` deploys the forwarder, the AddressBook and all modules, registers the modules and starts the two-step hand-over of the AddressBook to the Admin Safe. Until the Safe calls `acceptOwnership()` the deployer remains Admin. Reference data (treasury, stablecoins, issuance lead time, document types, standards, sponsorship rules, relayers) is then set by the Admin Safe.
 
+### Deploy when gas is cheap
+
+```
+CARBONCORE_MAINNET_RPC_URL=... node script/deploy-when-cheap.mjs mainnet 0.03 <keystore name> [--replace]
+node script/check-deployment.mjs mainnet
+```
+
+`deploy-when-cheap.mjs` asks the password of the Foundry keystore `~/.foundry/keystores/<keystore name>` once (create it with `cast wallet import <name> --interactive`), checks it and the chain id, then polls the base fee every `contracts.gasPollSeconds`. When base fee + `contracts.priorityFeeGwei` is at or below the target (in gwei) it runs `deploy.mjs` with max fee = target × `contracts.maxFeeMultiplier` and the configured tip. The password lives only in a 0600 temporary file that is removed on exit. Run it inside `tmux` or `screen` so it survives a closed terminal.
+
+`check-deployment.mjs` is read-only: it verifies the module registry, the Admin, the forwarder of every module and the token implementation.
+
 ## Status
 
 | Module | State |

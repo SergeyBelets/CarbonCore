@@ -49,6 +49,9 @@ export declare const config: {
     participantNftSymbol: string;
     tokenNamePrefix: string;
     tokenSymbolPrefix: string;
+    gasPollSeconds: number;
+    priorityFeeGwei: string;
+    maxFeeMultiplier: number;
   };
   networks: Record<string, NetworkConfig>;
   relayer: {
