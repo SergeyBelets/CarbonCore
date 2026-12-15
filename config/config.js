@@ -25,19 +25,19 @@ export const config = {
       chainId: 1,
       name: "Ethereum",
       // Admin Safe that becomes the AddressBook owner. Must be set before the mainnet deploy.
-      adminSafe: null,
+      adminSafe: "0x5285B8c3c28e1C50D939Ab3e1ebBC739b80EBf80",
       // Environment variable with the RPC URL used by the deploy script and the relayer (never the URL itself).
       rpcUrlEnv: "CARBONCORE_MAINNET_RPC_URL",
       // Public RPC proxy of the CarbonCore backend used by the frontend. Must be set before the frontend build.
-      rpcProxyUrl: null,
+      rpcProxyUrl: "https://api.carboncore.earth/rpc",
       // Public endpoint of the CarbonCore backend (document upload links). Must be set before the frontend build.
-      backendUrl: null,
+      backendUrl: "https://api.carboncore.earth",
       // Public relayer endpoint used by the frontend. Must be set before the frontend build.
-      relayerUrl: null,
+      relayerUrl: "https://relayer.carboncore.earth",
       // Public GraphQL endpoint of the indexer used by the frontend. Must be set before the frontend build.
-      indexerUrl: null,
+      indexerUrl: "https://indexer.carboncore.earth/graphql",
       // Indexer status endpoint (indexed block), used to refresh the UI only after a transaction is indexed.
-      indexerStatusUrl: null,
+      indexerStatusUrl: "https://indexer.carboncore.earth/status",
       // Indexer database: "postgres" (connection string from indexer.databaseUrlEnv) or "pglite" (local files).
       indexerDatabase: "postgres",
       explorerUrl: "https://etherscan.io",
@@ -96,7 +96,7 @@ export const config = {
   documents: {
     bucket: "documents.carboncore.earth",
     // AWS region of the bucket. Must be set before the backend starts. Credentials come from the AWS runtime role.
-    region: null,
+    region: "eu-north-1",
     // Public base URL of documents (the URI stored on-chain is publicBaseUrl + "/" + key).
     publicBaseUrl: "https://documents.carboncore.earth",
     // Key prefixes: public-by-link documents and private KYC documents.

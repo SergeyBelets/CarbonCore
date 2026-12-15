@@ -6,6 +6,8 @@
 
 Every application selects its network explicitly by name with `selectNetwork(name)`. There is no default network. Unknown names, missing deployments and unset values (`null`) throw.
 
-Values that must be filled in before a mainnet deploy or frontend build: `networks.mainnet.adminSafe`, `networks.mainnet.rpcProxyUrl`, `networks.mainnet.relayerUrl`, `frontend.walletConnectProjectId`.
+Value that must still be filled in before the mainnet frontend build: `frontend.walletConnectProjectId`.
+
+Mainnet endpoints: `api.carboncore.earth` (backend: `/rpc` proxy and document links), `relayer.carboncore.earth`, `indexer.carboncore.earth` (`/graphql`, `/status`). Each needs DNS and TLS pointing to its service.
 
 Rules: no hardcoded addresses, URLs or keys elsewhere, no fallbacks, no mocks. Secrets come only from environment / AWS Secrets Manager.
