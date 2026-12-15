@@ -1,1 +1,21 @@
-{}
+{
+  "sepolia": {
+    "addressBook": "0x4F438C80188d2D01C6e01248Dae1e6Bd1543DAd7",
+    "chainId": 11155111,
+    "deployer": "0x5285B8c3c28e1C50D939Ab3e1ebBC739b80EBf80",
+    "forwarder": "0xA628978F439AE5A97dC440f90597Fd1dd1aF571F",
+    "invoiceManager": "0x090c923DF7971c5C0a17EDD7328648134Bb0A0fb",
+    "issuanceManager": "0x27e04f24136e217a2A40bE448119183D2a4a4cbA",
+    "otcMarket": "0x9e272f5B61DD87a66f5379b980028dCfb4eBbc4b",
+    "participantNft": "0x34E8A7395cF3643a1a673595d8477242C90C2187",
+    "referenceRegistry": "0xE2823a11148BB44755CA64a42F740B5A1410Bb8C",
+    "retirementRegistry": "0xEf2C9b6ff1Fd32B96A70936C210e6F09e8726D11",
+    "roleRegistry": "0x91A3D39605cFE54d364117629c268202A17F92c0",
+    "sponsorshipPolicy": "0x9863F16da29a7Df175ca30021B7CBeD26BB97513",
+    "standardsRegistry": "0xE4D9a840Cb4fB2908D4DDB070a303359ffbA6B83",
+    "startBlock": 12344133,
+    "territoryRegistry": "0xfc83a173Ede2eBa64D1B83af3d7be7485F25c70B",
+    "vintageRegistry": "0xbDEF99FF4d13c8c95a56a4F19ddf45e0779CeFea",
+    "vintageTokenImplementation": "0x58c9f40EfCc7B6AE7EaeA2923242d52795F3E5B9"
+  }
+}
