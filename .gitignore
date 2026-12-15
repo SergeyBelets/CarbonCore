@@ -8,3 +8,4 @@ contracts/broadcast/
 contracts/deployments-out/
 indexer/.ponder/
 indexer/generated/
+deploy/ec2/out/

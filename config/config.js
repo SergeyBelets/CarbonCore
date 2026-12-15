@@ -155,6 +155,45 @@ export const config = {
     switchNetworks: ["mainnet", "sepolia"],
   },
 
+  // Single EC2 server (deploy/ec2): one Caddy (TLS, static frontends, reverse proxy) and one Postgres
+  // shared by the per-network stacks (indexer, backend, relayer).
+  hosting: {
+    // Networks whose stacks run on the server; each needs a deployment and its public URLs set.
+    networks: ["sepolia"],
+    // Name of the AWS resources (instance, role, security group, Elastic IP tag).
+    resourceName: "carboncore-server",
+    // Ubuntu 24.04 LTS, resolved through the public SSM parameter of Canonical.
+    amiParameter: "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id",
+    instanceType: "t3.small",
+    diskGb: 30,
+    // Swap on the server so the frontend build fits in the instance memory.
+    swapGb: 4,
+    // Route 53 hosted zone that holds the public hostnames.
+    dnsZone: "carboncore.earth",
+    // Repository cloned on the server (public).
+    repoUrl: "https://github.com/SergeyBelets/CarbonCore.git",
+    repoBranch: "master",
+    // Repository folder on the server.
+    serverDir: "/opt/carboncore",
+    // AWS region of the server and of its Secrets Manager secrets.
+    awsRegion: "eu-north-1",
+    // Secrets Manager secret of a network: secretPrefix + network name, JSON with keys rpcUrl and relayerPrivateKey.
+    secretPrefix: "carboncore/",
+    // Server directories: secretsDir is a tmpfs for env files built from the secrets at each start;
+    // stateDir keeps the generated Postgres password.
+    secretsDir: "/run/carboncore",
+    stateDir: "/var/lib/carboncore",
+    // Ports inside the containers (not published; only Caddy is reachable from outside).
+    ports: { backend: 8788, relayer: 8787, indexer: 42069 },
+    // Base images (Docker official images from the ECR Public mirror, which has no anonymous pull limit like Docker Hub).
+    nodeImage: "public.ecr.aws/docker/library/node:24-slim",
+    caddyImage: "public.ecr.aws/docker/library/caddy:2",
+    postgresImage: "public.ecr.aws/docker/library/postgres:17",
+    // Postgres role and database shared by the indexers (each network indexes into its own schema).
+    postgresUser: "carboncore",
+    postgresDatabase: "carboncore",
+  },
+
   // AddressBook keys and role identifiers mirror contracts/src/libraries.
   moduleKeys: {
     participantNft: "CarbonCore.ParticipantNFT",

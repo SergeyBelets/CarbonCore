@@ -92,6 +92,28 @@ export declare const config: {
     indexerWaitSeconds: number;
     switchNetworks: string[];
   };
+  hosting: {
+    networks: string[];
+    resourceName: string;
+    amiParameter: string;
+    instanceType: string;
+    diskGb: number;
+    swapGb: number;
+    dnsZone: string;
+    repoUrl: string;
+    repoBranch: string;
+    serverDir: string;
+    awsRegion: string;
+    secretPrefix: string;
+    secretsDir: string;
+    stateDir: string;
+    ports: { backend: number; relayer: number; indexer: number };
+    nodeImage: string;
+    caddyImage: string;
+    postgresImage: string;
+    postgresUser: string;
+    postgresDatabase: string;
+  };
   moduleKeys: Record<string, string>;
   roles: { proponent: string; expert: string; buyer: string };
 };
