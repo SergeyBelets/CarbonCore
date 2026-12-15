@@ -42,6 +42,20 @@ export const config = {
       indexerDatabase: "postgres",
       explorerUrl: "https://etherscan.io",
     },
+    sepolia: {
+      chainId: 11155111,
+      name: "Sepolia",
+      // Rehearsal network. If this Safe does not exist on Sepolia, the deployer simply stays Admin there.
+      adminSafe: "0x5285B8c3c28e1C50D939Ab3e1ebBC739b80EBf80",
+      rpcUrlEnv: "CARBONCORE_SEPOLIA_RPC_URL",
+      rpcProxyUrl: null,
+      backendUrl: null,
+      relayerUrl: null,
+      indexerUrl: null,
+      indexerStatusUrl: null,
+      indexerDatabase: "postgres",
+      explorerUrl: "https://sepolia.etherscan.io",
+    },
     anvil: {
       chainId: 31337,
       name: "Anvil",
