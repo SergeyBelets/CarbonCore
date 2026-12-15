@@ -80,7 +80,8 @@ for (const name of hosting.networks) {
     context: "../../..",
     dockerfile: "deploy/Dockerfile",
     target: "service",
-    args: { NODE_IMAGE: hosting.nodeImage, WORKSPACE: workspace },
+    // BuildKit resolves every FROM of the Dockerfile, so both base images are passed to every target.
+    args: { NODE_IMAGE: hosting.nodeImage, CADDY_IMAGE: hosting.caddyImage, WORKSPACE: workspace },
   });
   services[`indexer-${name}`] = {
     build: build("indexer"),
