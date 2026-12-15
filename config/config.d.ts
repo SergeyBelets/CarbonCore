@@ -14,6 +14,7 @@ export interface NetworkConfig {
   indexerStatusUrl: string | null;
   indexerDatabase: "postgres" | "pglite";
   explorerUrl: string | null;
+  appUrl: string;
 }
 
 export interface Deployment {
@@ -89,6 +90,7 @@ export declare const config: {
     metaTxDeadlineSeconds: number;
     confirmations: number;
     indexerWaitSeconds: number;
+    switchNetworks: string[];
   };
   moduleKeys: Record<string, string>;
   roles: { proponent: string; expert: string; buyer: string };

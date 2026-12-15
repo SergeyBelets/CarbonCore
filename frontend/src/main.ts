@@ -1,7 +1,8 @@
 // Application shell: header (navigation, language, wallet, active profile), hash router, in-memory state.
 
 import "./styles/app.css";
-import { config, network } from "./env.ts";
+import { config, network, networkKey } from "./env.ts";
+import { required } from "../../config/config.js";
 import { describeError } from "./contracts/errors.ts";
 import { t } from "./i18n/i18n.ts";
 import { getState, initState, setState, subscribe } from "./state/store.ts";
@@ -56,6 +57,15 @@ function renderHeader(): void {
     void route();
   });
 
+  // Network switch: each network is a separate build on its own URL; switching opens that URL on the same route.
+  const switchNames = config.frontend.switchNetworks.includes(networkKey) ? config.frontend.switchNetworks : [...config.frontend.switchNetworks, networkKey];
+  const netSelect = h("select", { class: "net", "aria-label": t("nav.network") },
+    ...switchNames.map((name) => h("option", { value: name, selected: name === networkKey }, config.networks[name]!.name)));
+  netSelect.addEventListener("change", () => {
+    const target = config.networks[(netSelect as HTMLSelectElement).value]!;
+    location.assign(required(target.appUrl, "config.networks.<name>.appUrl") + "/" + location.hash);
+  });
+
   const wallet = h("div", { class: "wallet" });
   if (!s.account) {
     wallet.append(h("button", { onclick: () => openConnect() }, t("wallet.connect")));
@@ -78,6 +88,7 @@ function renderHeader(): void {
   header.append(
     h("a", { href: "#/", class: "brand" }, h("img", { src: "/img/logo.png", alt: "" }), config.project.name),
     h("nav", {}, ...nav.map(([href, key]) => h("a", { href, class: href === `#/${current}` ? "active" : undefined }, t(key)))),
+    netSelect,
     lang,
     wallet,
   );

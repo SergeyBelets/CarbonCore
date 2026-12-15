@@ -3,7 +3,9 @@
 
 import { config, required, selectNetwork } from "../../config/config.js";
 
-export const network = selectNetwork(import.meta.env.MODE);
+// Key of the network in config.networks (network.name is its display name).
+export const networkKey = import.meta.env.MODE;
+export const network = selectNetwork(networkKey);
 export const deployment = network.deployment;
 export const rpcUrl = required(network.rpcProxyUrl, `networks.${network.name}.rpcProxyUrl`);
 export const relayerUrl = required(network.relayerUrl, `networks.${network.name}.relayerUrl`);

@@ -316,6 +316,7 @@ export const fr: Dictionary = {
   "nav.certificate": "Certificat",
   "nav.expert": "Expert",
   "nav.explorer": "Registre",
+  "nav.network": "Réseau",
   "nav.otc": "Marché OTC",
   "nav.profile": "Profil",
   "nav.proponent": "Porteur de projet",

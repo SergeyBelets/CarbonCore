@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite --mode anvil",
     "build": "tsc --noEmit && vite build --mode mainnet",
+    "build:sepolia": "tsc --noEmit && vite build --mode sepolia",
     "build:local": "tsc --noEmit && vite build --mode anvil",
     "typecheck": "tsc --noEmit",
     "check:storage": "node scripts/check-no-storage.mjs",
