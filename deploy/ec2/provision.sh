@@ -36,7 +36,7 @@ for network in $NETWORKS; do
 done
 
 # --- Documents bucket ------------------------------------------------------------------------
-if aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
+if aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
   echo "Bucket $BUCKET exists (kept, policy and CORS are applied again)"
 else
   aws s3api create-bucket --bucket "$BUCKET" --region "$BUCKET_REGION" \
