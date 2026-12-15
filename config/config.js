@@ -24,7 +24,7 @@ export const config = {
     mainnet: {
       chainId: 1,
       name: "Ethereum",
-      // Admin Safe that becomes the AddressBook owner. Must be set before the mainnet deploy.
+      // Admin wallet that owns the AddressBook (personal wallet or Safe). The deploy may be sent from it.
       adminSafe: "0x5285B8c3c28e1C50D939Ab3e1ebBC739b80EBf80",
       // Environment variable with the RPC URL used by the deploy script and the relayer (never the URL itself).
       rpcUrlEnv: "CARBONCORE_MAINNET_RPC_URL",
@@ -45,7 +45,7 @@ export const config = {
     sepolia: {
       chainId: 11155111,
       name: "Sepolia",
-      // Rehearsal network. If this Safe does not exist on Sepolia, the deployer simply stays Admin there.
+      // Rehearsal network.
       adminSafe: "0x5285B8c3c28e1C50D939Ab3e1ebBC739b80EBf80",
       rpcUrlEnv: "CARBONCORE_SEPOLIA_RPC_URL",
       rpcProxyUrl: null,

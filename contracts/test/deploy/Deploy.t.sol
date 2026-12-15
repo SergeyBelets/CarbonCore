@@ -102,10 +102,15 @@ contract DeployTest is Test {
         assertEq(ReferenceRegistry(d.referenceRegistry).treasury(), address(1));
     }
 
-    function test_revertsWhenSafeIsDeployer() public {
+    function test_deployerAsAdminOwnsImmediately() public {
         p.adminSafe = address(script);
-        vm.expectRevert(Deploy.AdminSafeIsDeployer.selector);
-        _deploy();
+        Deploy.Deployment memory d = _deploy();
+        AddressBook book = AddressBook(d.addressBook);
+        assertEq(book.admin(), address(script));
+        assertEq(book.pendingOwner(), address(0), "no hand-over pending");
+        vm.prank(address(script));
+        ReferenceRegistry(d.referenceRegistry).setTreasury(address(1));
+        assertEq(ReferenceRegistry(d.referenceRegistry).treasury(), address(1));
     }
 
     function test_readParamsRevertsWhenVariableMissing() public {

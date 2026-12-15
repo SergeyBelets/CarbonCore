@@ -67,5 +67,9 @@ deployments[networkName] = record;
 writeFileSync(deploymentsPath, `${JSON.stringify(deployments, null, 2)}\n`);
 
 console.log(`\nDeployment of "${networkName}" written to config/deployments.json.`);
-console.log(`Next: the Admin Safe ${network.adminSafe} must call acceptOwnership() on AddressBook ${record.addressBook}.`);
-console.log("Until then the deployer remains Admin.");
+if (record.deployer.toLowerCase() === network.adminSafe.toLowerCase()) {
+  console.log(`The deployer ${record.deployer} is the Admin. No further step is needed.`);
+} else {
+  console.log(`Next: the Admin ${network.adminSafe} must call acceptOwnership() on AddressBook ${record.addressBook}.`);
+  console.log("Until then the deployer remains Admin.");
+}

@@ -21,7 +21,8 @@ import {SponsorshipPolicy} from "../src/metatx/SponsorshipPolicy.sol";
 
 /// @title Deploy
 /// @notice Deploys the forwarder, the AddressBook and every module, registers the modules and
-///         hands the AddressBook over to the Admin Safe (two-step: the Safe must call acceptOwnership).
+///         hands the AddressBook over to the Admin wallet (two-step: the Admin must call acceptOwnership).
+///         When the deployer is the Admin itself, it stays the owner and no hand-over is needed.
 /// @dev    Parameters come only from environment variables set by `deploy.mjs` from config/config.js.
 ///         Missing variables revert (no defaults). Reference data (treasury, stablecoins, lead time,
 ///         sponsorship rules, relayers) is configured afterwards by the Admin Safe.
@@ -52,15 +53,13 @@ contract Deploy is Script {
         address sponsorshipPolicy;
     }
 
-    error AdminSafeIsDeployer();
-
     function run() external {
         Params memory p = readParams();
         vm.startBroadcast();
         (, address deployer,) = vm.readCallers();
         Deployment memory d = deploy(p, deployer);
         vm.stopBroadcast();
-        _write(d, vm.envString("CARBONCORE_DEPLOYMENT_OUT"));
+        _write(d, deployer, vm.envString("CARBONCORE_DEPLOYMENT_OUT"));
     }
 
     function readParams() public view returns (Params memory p) {
@@ -74,8 +73,6 @@ contract Deploy is Script {
 
     /// @param deployer temporary AddressBook owner while modules are registered.
     function deploy(Params memory p, address deployer) public returns (Deployment memory d) {
-        if (p.adminSafe == deployer) revert AdminSafeIsDeployer();
-
         ERC2771Forwarder forwarder = new ERC2771Forwarder(p.forwarderName);
         AddressBook book = new AddressBook(deployer);
         IAddressBook b = IAddressBook(address(book));
@@ -109,11 +106,12 @@ contract Deploy is Script {
         book.setModule(ModuleKeys.OTC_MARKET, d.otcMarket);
         book.setModule(ModuleKeys.SPONSORSHIP_POLICY, d.sponsorshipPolicy);
 
-        book.transferOwnership(p.adminSafe);
+        if (p.adminSafe != deployer) book.transferOwnership(p.adminSafe);
     }
 
-    function _write(Deployment memory d, string memory path) private {
+    function _write(Deployment memory d, address deployer, string memory path) private {
         string memory k = "deployment";
+        vm.serializeAddress(k, "deployer", deployer);
         vm.serializeUint(k, "chainId", block.chainid);
         vm.serializeUint(k, "startBlock", block.number);
         vm.serializeAddress(k, "forwarder", d.forwarder);

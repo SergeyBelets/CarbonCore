@@ -19,6 +19,7 @@ export interface NetworkConfig {
 export interface Deployment {
   chainId: number;
   startBlock: number;
+  deployer: Address;
   forwarder: Address;
   addressBook: Address;
   participantNft: Address;
