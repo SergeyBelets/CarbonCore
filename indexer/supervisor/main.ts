@@ -9,7 +9,8 @@
 //   node supervisor/main.ts --schema <name> --port <public port>
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,7 +40,26 @@ function argValue(name: string): string {
   return value;
 }
 
-const schema = argValue("--schema");
+// Ponder refuses to reuse a schema written by a different build (any change of config, deployments, ABI,
+// schema or indexing code). The schema name therefore carries a hash of those inputs: an unchanged build
+// resumes from its checkpoint, a changed one indexes into a fresh schema (raw RPC data stays cached in
+// Ponder's shared sync tables, so re-indexing costs few RPC calls).
+function hashInputs(): string {
+  const repo = join(indexerDir, "..");
+  const files: string[] = [];
+  const walk = (path: string) => {
+    if (statSync(path).isDirectory()) for (const name of readdirSync(path).sort()) walk(join(path, name));
+    else files.push(path);
+  };
+  for (const path of ["config/config.js", "config/deployments.json", "abi", "indexer/ponder.config.ts", "indexer/ponder.schema.ts", "indexer/src", "indexer/package.json"]) {
+    walk(join(repo, path));
+  }
+  const hash = createHash("sha256");
+  for (const file of files) hash.update(file.slice(repo.length)).update("\0").update(readFileSync(file)).update("\0");
+  return hash.digest("hex").slice(0, 10);
+}
+
+const schema = `${argValue("--schema")}_${hashInputs()}`;
 const publicPort = Number(argValue("--port"));
 const { ponderPort, idleStopMinutes, wakeTimeoutSeconds } = config.indexer;
 if (!Number.isInteger(publicPort) || publicPort === ponderPort) throw new Error(`--port must be an integer other than ${ponderPort}`);

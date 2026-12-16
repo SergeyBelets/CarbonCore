@@ -163,7 +163,7 @@ export const config = {
 
   frontend: {
     // Reown (WalletConnect) Cloud project id. Must be set before the frontend build.
-    walletConnectProjectId: "4c2024b3625cdceac3e3c30c9e87b2a4",
+    walletConnectProjectId: "ca230d5821fee085023f434b11104402",
     locales: ["en", "fr"],
     defaultLocale: "en",
     // Lifetime of a signed meta-transaction; must exceed relayer.minDeadlineSeconds.
