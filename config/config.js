@@ -36,15 +36,15 @@ export const config = {
       // Environment variable with the RPC URL used by the deploy script and the relayer (never the URL itself).
       rpcUrlEnv: "CARBONCORE_MAINNET_RPC_URL",
       // Public RPC proxy of the CarbonCore backend used by the frontend. Must be set before the frontend build.
-      rpcProxyUrl: "https://api.carboncore.earth/rpc",
+      rpcProxyUrl: "https://api.app.carboncore.earth/rpc",
       // Public endpoint of the CarbonCore backend (document upload links). Must be set before the frontend build.
-      backendUrl: "https://api.carboncore.earth",
+      backendUrl: "https://api.app.carboncore.earth",
       // Public relayer endpoint used by the frontend. Must be set before the frontend build.
-      relayerUrl: "https://relayer.carboncore.earth",
+      relayerUrl: "https://relayer.app.carboncore.earth",
       // Public GraphQL endpoint of the indexer used by the frontend. Must be set before the frontend build.
-      indexerUrl: "https://indexer.carboncore.earth/graphql",
+      indexerUrl: "https://indexer.app.carboncore.earth/graphql",
       // Indexer status endpoint (indexed block), used to refresh the UI only after a transaction is indexed.
-      indexerStatusUrl: "https://indexer.carboncore.earth/status",
+      indexerStatusUrl: "https://indexer.app.carboncore.earth/status",
       // Indexer database: "postgres" (connection string from indexer.databaseUrlEnv) or "pglite" (local files).
       indexerDatabase: "postgres",
       explorerUrl: "https://etherscan.io",
