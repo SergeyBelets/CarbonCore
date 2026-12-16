@@ -5,7 +5,7 @@ import { getAccount, signMessage } from "@wagmi/core";
 import { bytesToHex, getAddress, type Hex } from "viem";
 import { kycDownloadMessage, uploadMessage, type DocumentKind, type KycDownloadResponseBody, type UploadResponseBody } from "../../../shared/documents.ts";
 import { publicClient } from "../contracts/contracts.ts";
-import { backendUrl, network } from "../env.ts";
+import { backendUrl, config, network } from "../env.ts";
 import { wagmiConfig } from "../wallet/wallet.ts";
 
 export async function sha256(file: Blob): Promise<Hex> {
@@ -28,12 +28,20 @@ export interface UploadedDocument {
   uri: string;
 }
 
+/// Content type of a file: from config.documents.extensionContentTypes when its extension is listed there
+/// (browsers report an empty or generic type for KML, KMZ and GeoJSON), otherwise the browser-reported type.
+export function contentTypeOf(file: File): string {
+  const dot = file.name.lastIndexOf(".");
+  const extension = dot === -1 ? "" : file.name.slice(dot).toLowerCase();
+  return config.documents.extensionContentTypes[extension] ?? file.type;
+}
+
 export async function uploadDocument(file: File, kind: DocumentKind): Promise<UploadedDocument> {
   const address = getAccount(wagmiConfig).address;
   if (!address) throw new Error("Wallet is not connected");
   const signer = getAddress(address);
   const hash = await sha256(file);
-  const unsigned = { kind, sha256: hash, size: file.size, contentType: file.type, signer, issuedAt: await chainTime() };
+  const unsigned = { kind, sha256: hash, size: file.size, contentType: contentTypeOf(file), signer, issuedAt: await chainTime() };
   const signature = await signMessage(wagmiConfig, { message: uploadMessage(unsigned, network.chainId) });
   const link = await postJson<UploadResponseBody>("/documents/upload-url", { ...unsigned, signature });
   const put = await fetch(link.uploadUrl, { method: "PUT", headers: link.headers, body: file });

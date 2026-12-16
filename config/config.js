@@ -134,7 +134,17 @@ export const config = {
     maxSizeBytes: 52428800,
     // A wallet-signed request older than this is refused.
     signatureMaxAgeSeconds: 300,
-    contentTypes: ["application/pdf", "image/png", "image/jpeg", "application/json", "application/geo+json", "application/zip"],
+    contentTypes: [
+      "application/pdf", "image/png", "image/jpeg", "application/json", "application/geo+json", "application/zip",
+      "application/vnd.google-earth.kml+xml", "application/vnd.google-earth.kmz",
+    ],
+    // Content type by file extension (lower case), used by the frontend instead of the browser-reported type:
+    // browsers report an empty or generic type for these extensions.
+    extensionContentTypes: {
+      ".kml": "application/vnd.google-earth.kml+xml",
+      ".kmz": "application/vnd.google-earth.kmz",
+      ".geojson": "application/geo+json",
+    },
   },
 
   indexer: {

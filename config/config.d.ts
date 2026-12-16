@@ -82,6 +82,7 @@ export declare const config: {
     maxSizeBytes: number;
     signatureMaxAgeSeconds: number;
     contentTypes: string[];
+    extensionContentTypes: Record<string, string>;
   };
   indexer: { databaseUrlEnv: string };
   frontend: {
