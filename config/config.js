@@ -20,6 +20,8 @@ export const config = {
     // deploy-when-cheap.mjs: how often the base fee is checked, the tip offered, and the max fee
     // per gas allowed during the deploy as a multiple of the target price (room for base-fee rises).
     gasPollSeconds: 60,
+    // deploy-when-cheap.mjs stops after this many failed base-fee polls in a row (each failure is printed).
+    gasPollMaxErrors: 30,
     priorityFeeGwei: "0.01",
     maxFeeMultiplier: 2,
   },

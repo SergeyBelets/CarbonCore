@@ -51,6 +51,7 @@ export declare const config: {
     tokenNamePrefix: string;
     tokenSymbolPrefix: string;
     gasPollSeconds: number;
+    gasPollMaxErrors: number;
     priorityFeeGwei: string;
     maxFeeMultiplier: number;
   };

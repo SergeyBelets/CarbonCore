@@ -38,6 +38,7 @@ const target = gweiToWei(targetGwei);
 const tip = gweiToWei(required(config.contracts.priorityFeeGwei, "contracts.priorityFeeGwei"));
 const multiplier = BigInt(required(config.contracts.maxFeeMultiplier, "contracts.maxFeeMultiplier"));
 const pollMs = required(config.contracts.gasPollSeconds, "contracts.gasPollSeconds") * 1000;
+const maxPollErrors = required(config.contracts.gasPollMaxErrors, "contracts.gasPollMaxErrors");
 if (tip >= target) throw new Error(`Tip ${formatGwei(tip)} must be below the target ${formatGwei(target)}`);
 
 function readPassword(prompt) {
@@ -87,8 +88,21 @@ const balance = BigInt(cast(["balance", deployer, "--rpc-url", rpcUrl]));
 console.log(`Deployer ${deployer} on ${network.name}, balance ${(Number(balance) / 1e18).toFixed(5)} ETH`);
 console.log(`Waiting until base fee + tip ≤ ${formatGwei(target)} (tip ${formatGwei(tip)}, checked every ${pollMs / 1000}s)`);
 
+// A failed poll (e.g. HTTP 429 from the RPC provider) is printed and retried at the next poll;
+// only contracts.gasPollMaxErrors failures in a row stop the script.
+let failures = 0;
 for (;;) {
-  const baseFee = BigInt(cast(["base-fee", "latest", "--rpc-url", rpcUrl]));
+  let baseFee;
+  try {
+    baseFee = BigInt(cast(["base-fee", "latest", "--rpc-url", rpcUrl]));
+    failures = 0;
+  } catch (error) {
+    failures += 1;
+    console.error(`${new Date().toISOString()}  poll failed (${failures}/${maxPollErrors}): ${error.message.split("\n")[0]}`);
+    if (failures >= maxPollErrors) throw error;
+    await new Promise((r) => setTimeout(r, pollMs));
+    continue;
+  }
   const total = baseFee + tip;
   console.log(`${new Date().toISOString()}  base fee ${formatGwei(baseFee)}  → ${formatGwei(total)}${total <= target ? "  ✓" : ""}`);
   if (total <= target) break;
