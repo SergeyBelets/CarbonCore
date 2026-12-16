@@ -9,7 +9,8 @@
     "dev": "ponder dev",
     "start": "ponder start",
     "codegen": "ponder codegen",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "supervise": "node supervisor/main.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

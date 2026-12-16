@@ -150,6 +150,15 @@ export const config = {
   indexer: {
     // Environment variable with the Postgres connection string (AWS Secrets Manager injects it).
     databaseUrlEnv: "CARBONCORE_INDEXER_DATABASE_URL",
+    // RPC polling interval of the running indexer (Ponder's own default is 1 s, which burns RPC credits).
+    pollingSeconds: 12,
+    // On-demand mode (indexer/supervisor): Ponder runs only while the site is used. The supervisor listens on
+    // the public indexer port, starts Ponder on the first request and stops it after idleStopMinutes without requests.
+    idleStopMinutes: 10,
+    // Requests wait at most this long for a waking indexer to catch up; then they fail with HTTP 503.
+    wakeTimeoutSeconds: 180,
+    // Port of the Ponder process behind the supervisor (inside the container).
+    ponderPort: 42070,
   },
 
   frontend: {

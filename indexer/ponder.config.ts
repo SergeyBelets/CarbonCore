@@ -36,7 +36,7 @@ const database =
 
 export default createConfig({
   database,
-  chains: { [chain]: { id: network.chainId, rpc } },
+  chains: { [chain]: { id: network.chainId, rpc, pollingInterval: config.indexer.pollingSeconds * 1000 } },
   contracts: {
     AddressBook: { chain, abi: AddressBookAbi, address: d.addressBook, startBlock },
     ParticipantNFT: { chain, abi: ParticipantNFTAbi, address: d.participantNft, startBlock },

@@ -1,0 +1,158 @@
+// On-demand indexer: Ponder runs only while the site is used, so idle hours cost no RPC credits.
+//
+// Listens on the public indexer port. The first request starts `ponder start` on config.indexer.ponderPort;
+// requests wait until Ponder reports /ready (caught up with the chain), then are proxied to it. After
+// config.indexer.idleStopMinutes without requests Ponder is stopped; the next request wakes it again and it
+// resumes from its last checkpoint in Postgres.
+//
+// Usage (same arguments as `ponder start`, the port is the public one):
+//   node supervisor/main.ts --schema <name> --port <public port>
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { config } from "../../config/config.js";
+
+const indexerDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+// The ponder CLI, resolved like an import of "ponder" from this file (npm workspaces hoist it to the root).
+function findPonderCli(): string {
+  let dir = dirname(fileURLToPath(import.meta.resolve("ponder")));
+  for (;;) {
+    const manifest = join(dir, "package.json");
+    if (existsSync(manifest)) {
+      const pkg = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string; bin?: { ponder?: string } };
+      if (pkg.name === "ponder" && pkg.bin?.ponder) return join(dir, pkg.bin.ponder);
+    }
+    if (dirname(dir) === dir) throw new Error("ponder package.json with a ponder bin not found");
+    dir = dirname(dir);
+  }
+}
+const ponderCli = findPonderCli();
+const args = process.argv.slice(2);
+
+function argValue(name: string): string {
+  const i = args.indexOf(name);
+  const value = i === -1 ? undefined : args[i + 1];
+  if (value === undefined) throw new Error(`Missing argument ${name} <value>`);
+  return value;
+}
+
+const schema = argValue("--schema");
+const publicPort = Number(argValue("--port"));
+const { ponderPort, idleStopMinutes, wakeTimeoutSeconds } = config.indexer;
+if (!Number.isInteger(publicPort) || publicPort === ponderPort) throw new Error(`--port must be an integer other than ${ponderPort}`);
+
+const log = (message: string) => console.log(`${new Date().toISOString()} supervisor: ${message}`);
+
+let child: ChildProcess | null = null;
+let ready: Promise<void> | null = null;
+let lastRequest = Date.now();
+let inFlight = 0;
+
+async function ponderReady(): Promise<boolean> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${ponderPort}/ready`);
+    return res.status === 200;
+  } catch {
+    return false; // not listening yet
+  }
+}
+
+/// Starts Ponder if it is not running and resolves once it is ready; rejects after wakeTimeoutSeconds.
+function wake(): Promise<void> {
+  if (ready) return ready;
+  log(`starting ponder (schema ${schema}, port ${ponderPort})`);
+  const proc = spawn(process.execPath, [ponderCli, "start", "--schema", schema, "--port", String(ponderPort)], {
+    cwd: indexerDir,
+    stdio: "inherit",
+    env: process.env,
+  });
+  child = proc;
+  const exited = new Promise<never>((_, reject) => {
+    proc.once("error", (e) => {
+      log(`ponder failed to start: ${e.message}`);
+      if (child === proc) {
+        child = null;
+        ready = null;
+      }
+      reject(e);
+    });
+    proc.once("exit", (code, signal) => {
+      log(`ponder exited (code ${code}, signal ${signal})`);
+      if (child === proc) {
+        child = null;
+        ready = null;
+      }
+      reject(new Error(`Indexer process exited (code ${code}, signal ${signal})`));
+    });
+  });
+  exited.catch(() => {}); // observed through `ready`
+  const deadline = Date.now() + wakeTimeoutSeconds * 1000;
+  ready = (async () => {
+    while (!(await Promise.race([ponderReady(), exited]))) {
+      if (Date.now() > deadline) throw new Error(`Indexer did not catch up within ${wakeTimeoutSeconds}s`);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    log("ponder ready");
+  })();
+  // A failed wake is reported to the waiting requests; the next request tries again.
+  ready.catch(() => {
+    if (child === proc) stop("wake failed");
+  });
+  return ready;
+}
+
+function stop(reason: string): void {
+  if (!child) return;
+  log(`stopping ponder (${reason})`);
+  child.kill("SIGTERM");
+  child = null;
+  ready = null;
+}
+
+setInterval(() => {
+  if (child && inFlight === 0 && Date.now() - lastRequest > idleStopMinutes * 60_000) stop(`idle for ${idleStopMinutes} min`);
+}, 30_000).unref();
+
+function proxy(req: IncomingMessage, res: ServerResponse): void {
+  const upstream = httpRequest(
+    { host: "127.0.0.1", port: ponderPort, method: req.method, path: req.url, headers: req.headers },
+    (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      up.pipe(res);
+    },
+  );
+  upstream.on("error", (e) => {
+    if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+    res.end(`Indexer proxy error: ${e.message}`);
+  });
+  req.pipe(upstream);
+}
+
+const server = createServer((req, res) => {
+  lastRequest = Date.now();
+  inFlight += 1;
+  res.on("close", () => {
+    inFlight -= 1;
+    lastRequest = Date.now();
+  });
+  wake().then(
+    () => proxy(req, res),
+    (e: Error) => {
+      res.writeHead(503, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+      res.end(`Indexer unavailable: ${e.message}`);
+    },
+  );
+});
+
+server.listen(publicPort, () => log(`listening on :${publicPort}; ponder starts on the first request, stops after ${idleStopMinutes} min idle`));
+
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    stop(signal);
+    server.close();
+    process.exit(0);
+  });
+}

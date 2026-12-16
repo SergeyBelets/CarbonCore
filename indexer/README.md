@@ -20,6 +20,10 @@ The network, start block and addresses come from `config/config.js` and `config/
 
 GraphQL: `POST /graphql` (CORS open, read-only). Health: `GET /health`, `GET /ready`.
 
+## On-demand mode (server)
+
+On the server the indexer runs behind `supervisor/main.ts` (`npm run supervise -- --schema <name> --port <public port>`). The supervisor listens on the public port and starts `ponder start` on the first request. Requests wait until Ponder is ready, for at most `indexer.wakeTimeoutSeconds`; after that they get HTTP 503. The supervisor stops Ponder after `indexer.idleStopMinutes` without requests. While nobody uses the site, the indexer makes no RPC calls. On the next wake Ponder resumes from its checkpoint in Postgres. While running it polls the chain every `indexer.pollingSeconds` (Ponder's own default is 1 s).
+
 ## Local development
 
 ```

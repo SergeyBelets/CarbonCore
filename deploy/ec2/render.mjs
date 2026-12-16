@@ -87,6 +87,8 @@ for (const name of hosting.networks) {
     build: build("indexer"),
     image: `carboncore-indexer-${name}`,
     restart: "unless-stopped",
+    // On-demand mode: the supervisor runs Ponder only while the site is used (config.indexer).
+    entrypoint: ["npm", "run", "supervise", "--"],
     command: ["--schema", name, "--port", String(hosting.ports.indexer)],
     environment: { CARBONCORE_NETWORK: name },
     env_file: [rpcEnv, dbEnv],
