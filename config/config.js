@@ -49,7 +49,7 @@ export const config = {
       indexerDatabase: "postgres",
       explorerUrl: "https://etherscan.io",
       // Public URL of the frontend built for this network (target of the network switch in the header).
-      appUrl: "https://carboncore.earth",
+      appUrl: "https://app.carboncore.earth",
     },
     sepolia: {
       chainId: 11155111,
@@ -90,7 +90,7 @@ export const config = {
     portEnv: "CARBONCORE_RELAYER_PORT",
     // Origins allowed to call the relayer (CORS), per network.
     allowedOrigins: {
-      mainnet: ["https://carboncore.earth"],
+      mainnet: ["https://app.carboncore.earth"],
       sepolia: ["https://testnet.carboncore.earth"],
       anvil: ["http://localhost:5173", "http://127.0.0.1:5173"],
     },
@@ -106,7 +106,7 @@ export const config = {
     // Environment variable with the listen port.
     portEnv: "CARBONCORE_BACKEND_PORT",
     allowedOrigins: {
-      mainnet: ["https://carboncore.earth"],
+      mainnet: ["https://app.carboncore.earth"],
       sepolia: ["https://testnet.carboncore.earth"],
       anvil: ["http://localhost:5173", "http://127.0.0.1:5173"],
     },
@@ -171,7 +171,7 @@ export const config = {
   // shared by the per-network stacks (indexer, backend, relayer).
   hosting: {
     // Networks whose stacks run on the server; each needs a deployment and its public URLs set.
-    networks: ["sepolia"],
+    networks: ["sepolia", "mainnet"],
     // Name of the AWS resources (instance, role, security group, Elastic IP tag).
     resourceName: "carboncore-server",
     // Ubuntu 24.04 LTS, resolved through the public SSM parameter of Canonical.
