@@ -132,6 +132,18 @@ function proxy(req: IncomingMessage, res: ServerResponse): void {
 }
 
 const server = createServer((req, res) => {
+  // CORS preflight is answered here (the API is public and read-only, as Ponder's own cors()), so it neither
+  // wakes Ponder nor hides the real response of the following request behind a failed preflight.
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": req.headers["access-control-request-headers"] ?? "content-type",
+      "access-control-max-age": "600",
+    });
+    res.end();
+    return;
+  }
   lastRequest = Date.now();
   inFlight += 1;
   res.on("close", () => {
