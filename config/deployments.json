@@ -17,5 +17,24 @@
     "territoryRegistry": "0xfc83a173Ede2eBa64D1B83af3d7be7485F25c70B",
     "vintageRegistry": "0xbDEF99FF4d13c8c95a56a4F19ddf45e0779CeFea",
     "vintageTokenImplementation": "0x58c9f40EfCc7B6AE7EaeA2923242d52795F3E5B9"
+  },
+  "mainnet": {
+    "addressBook": "0x6F71AE3541A3a461FE6DB45698893aC7F0eaBFa8",
+    "chainId": 1,
+    "deployer": "0x5285B8c3c28e1C50D939Ab3e1ebBC739b80EBf80",
+    "forwarder": "0x2C3e7516d8bCC3Ebe06693b2Ad281B73499ACB9C",
+    "invoiceManager": "0x533dc67D0CAb37873EeEE1cb9D4F68906C02DBe4",
+    "issuanceManager": "0x30BFA3008df79eC05d0E0dd6Ce9d383Ecd0c2011",
+    "otcMarket": "0x3dC60370F932Ca2C0446CdeBeB03E772696BaC06",
+    "participantNft": "0x594ec4AC5a63C263f971e980a35Bc030597fF3D4",
+    "referenceRegistry": "0xFc6477225e89EC76c1F36a97443dD303DBA447c1",
+    "retirementRegistry": "0xdB66Fe459a574878b34c6034d4EFBFeDa66E89f8",
+    "roleRegistry": "0x0666D4b902F58255b23364948Ed7082EbEF3Fd6f",
+    "sponsorshipPolicy": "0x9804287C490f88e75F85866EDcF6Ec2510B4722C",
+    "standardsRegistry": "0xaF03dC2b8E816799EB42fED483BDAc7e1e8E4FA5",
+    "startBlock": 26640054,
+    "territoryRegistry": "0x7B00d3E3a13CF8eA3f4f5B7865Cbfb04aAfE0432",
+    "vintageRegistry": "0x00F372fB8C66B9EA6fbAEb107b55C18a86ff435A",
+    "vintageTokenImplementation": "0x8983a162bE172f932Abb93AF9f8b8ab08D2377bA"
   }
 }
