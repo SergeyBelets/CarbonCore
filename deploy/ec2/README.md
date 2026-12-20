@@ -8,12 +8,13 @@ One EC2 server runs every network listed in `config.hosting.networks`:
 
 All names, hosts, ports and sizes come from `config/config.js` (`hosting`, `networks`, `documents`). `render.mjs` turns them into `out/` (git-ignored): `compose.json`, `Caddyfile`, `secrets.tsv`, `server.env` and `provision.env`. It stops on a missing or inconsistent value.
 
-Secrets never enter the repository. Each network has a Secrets Manager secret `hosting.secretPrefix + <network>` holding JSON keys `rpcUrl` and `relayerPrivateKey`. At each start, `start.sh` writes them to env files on a tmpfs. The server reads them through its instance role. The Postgres password is generated on the server.
+Secrets never enter the repository. Each network has a Secrets Manager secret `hosting.secretPrefix + <network>` holding JSON keys `rpcUrl` (backend and relayer), `indexerRpcUrl` (indexer only, a separate provider key so the backfill does not share the per-second limit) and `relayerPrivateKey`. At each start, `start.sh` writes them to env files on a tmpfs. The server reads them through its instance role. The Postgres password is generated on the server.
 
 ## First setup (AWS CloudShell, region of `hosting.awsRegion`)
 
 Before you start, have these ready:
 - the network's RPC URL;
+- a second RPC URL for the indexer (another provider or another key);
 - a relayer wallet funded with ETH on that network. Create it with `cast wallet new`. It must not be the Admin wallet.
 
 ```
@@ -49,6 +50,8 @@ After the first start:
 ```
 cd /opt/carboncore && sudo git pull && sudo deploy/ec2/start.sh
 ```
+
+A new secret key (for example `indexerRpcUrl` after an update that introduced it) is added in CloudShell before the update: `node deploy/ec2/render.mjs && bash deploy/ec2/set-secret.sh <network> indexerRpcUrl`. `start.sh` stops when a key is missing.
 
 ## Logs
 

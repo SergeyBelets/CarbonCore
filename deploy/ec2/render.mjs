@@ -70,9 +70,11 @@ for (const name of hosting.networks) {
   appOrigins.push(new URL(network.appUrl).origin);
   const secretId = `${hosting.secretPrefix}${name}`;
   const rpcEnv = `${hosting.secretsDir}/${name}.rpc.env`;
+  const indexerRpcEnv = `${hosting.secretsDir}/${name}.indexer-rpc.env`;
   const relayerEnv = `${hosting.secretsDir}/${name}.relayer.env`;
   const dbEnv = `${hosting.secretsDir}/${name}.db.env`;
   secrets.push([secretId, "rpcUrl", rpcEnv, network.rpcUrlEnv]);
+  secrets.push([secretId, "indexerRpcUrl", indexerRpcEnv, required(network.indexerRpcUrlEnv, `${p}.indexerRpcUrlEnv`)]);
   secrets.push([secretId, "relayerPrivateKey", relayerEnv, config.relayer.privateKeyEnv]);
   secrets.push(["-", "postgres", dbEnv, config.indexer.databaseUrlEnv]);
 
@@ -91,7 +93,8 @@ for (const name of hosting.networks) {
     entrypoint: ["npm", "run", "supervise", "--"],
     command: ["--schema", name, "--port", String(hosting.ports.indexer)],
     environment: { CARBONCORE_NETWORK: name },
-    env_file: [rpcEnv, dbEnv],
+    // Own RPC URL (secret key indexerRpcUrl): the backfill must not share the provider limit with backend and relayer.
+    env_file: [indexerRpcEnv, dbEnv],
     depends_on: { postgres: { condition: "service_healthy" } },
   };
   services[`backend-${name}`] = {

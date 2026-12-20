@@ -11,12 +11,12 @@ Node.js 22.18 or newer.
 ```
 npm install                       # repository root (npm workspaces)
 CARBONCORE_NETWORK=mainnet \
-CARBONCORE_MAINNET_RPC_URL=... \
+CARBONCORE_MAINNET_INDEXER_RPC_URL=... \
 CARBONCORE_INDEXER_DATABASE_URL=postgres://... \
 npm start -w indexer -- --port 42069
 ```
 
-The network, start block and addresses come from `config/config.js` and `config/deployments.json`. Database: `networks.<name>.indexerDatabase` (`postgres` on AWS, `pglite` files for local development). No defaults: a missing variable stops the start.
+The network, start block and addresses come from `config/config.js` and `config/deployments.json`. Database: `networks.<name>.indexerDatabase` (`postgres` on AWS, `pglite` files for local development). The RPC URL is read from the variable named by `networks.<name>.indexerRpcUrlEnv`, separate from the URL of backend and relayer. No defaults: a missing variable stops the start.
 
 GraphQL: `POST /graphql` (CORS open, read-only). Health: `GET /health`, `GET /ready`.
 

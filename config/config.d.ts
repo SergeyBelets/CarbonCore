@@ -7,6 +7,7 @@ export interface NetworkConfig {
   name: string;
   adminSafe: Address | null;
   rpcUrlEnv: string;
+  indexerRpcUrlEnv: string;
   rpcProxyUrl: string | null;
   relayerUrl: string | null;
   backendUrl: string | null;
