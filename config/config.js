@@ -47,6 +47,11 @@ export const config = {
       indexerStatusUrl: "https://indexer.app.carboncore.earth/status",
       // Indexer database: "postgres" (connection string from indexer.databaseUrlEnv) or "pglite" (local files).
       indexerDatabase: "postgres",
+      // Indexer RPC throughput. The provider limits credits per second (Infura free plan: about 500 credits/s,
+      // eth_getLogs costs about 255), so the indexer spaces its requests evenly to stay below the limit.
+      indexerRpcMaxRequestsPerSecond: 1,
+      // Maximum block range of one eth_getLogs request of the indexer (Ponder ethGetLogsBlockRange).
+      indexerEthGetLogsBlockRange: 5000,
       explorerUrl: "https://etherscan.io",
       // Public URL of the frontend built for this network (target of the network switch in the header).
       appUrl: "https://app.carboncore.earth",
@@ -63,6 +68,8 @@ export const config = {
       indexerUrl: "https://indexer.testnet.carboncore.earth/graphql",
       indexerStatusUrl: "https://indexer.testnet.carboncore.earth/status",
       indexerDatabase: "postgres",
+      indexerRpcMaxRequestsPerSecond: 1,
+      indexerEthGetLogsBlockRange: 5000,
       explorerUrl: "https://sepolia.etherscan.io",
       appUrl: "https://testnet.carboncore.earth",
     },
@@ -78,6 +85,9 @@ export const config = {
       indexerUrl: "http://127.0.0.1:42069/graphql",
       indexerStatusUrl: "http://127.0.0.1:42069/status",
       indexerDatabase: "pglite",
+      // The local node has no rate limit.
+      indexerRpcMaxRequestsPerSecond: 100,
+      indexerEthGetLogsBlockRange: 10000,
       explorerUrl: null,
       appUrl: "http://localhost:5173",
     },
@@ -155,8 +165,9 @@ export const config = {
     // On-demand mode (indexer/supervisor): Ponder runs only while the site is used. The supervisor listens on
     // the public indexer port, starts Ponder on the first request and stops it after idleStopMinutes without requests.
     idleStopMinutes: 10,
-    // Requests wait at most this long for a waking indexer to catch up; then they fail with HTTP 503.
-    wakeTimeoutSeconds: 180,
+    // Requests wait at most this long for a waking indexer to catch up; then they fail with HTTP 503 while
+    // Ponder keeps catching up (it is stopped only after idleStopMinutes without requests).
+    wakeTimeoutSeconds: 900,
     // Port of the Ponder process behind the supervisor (inside the container).
     ponderPort: 42070,
   },

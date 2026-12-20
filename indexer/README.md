@@ -22,7 +22,7 @@ GraphQL: `POST /graphql` (CORS open, read-only). Health: `GET /health`, `GET /re
 
 ## On-demand mode (server)
 
-On the server the indexer runs behind `supervisor/main.ts` (`npm run supervise -- --schema <name> --port <public port>`). The supervisor listens on the public port and starts `ponder start` on the first request. Requests wait until Ponder is ready, for at most `indexer.wakeTimeoutSeconds`; after that they get HTTP 503. The supervisor stops Ponder after `indexer.idleStopMinutes` without requests. While nobody uses the site, the indexer makes no RPC calls. On the next wake Ponder resumes from its checkpoint in Postgres. While running it polls the chain every `indexer.pollingSeconds` (Ponder's own default is 1 s).
+On the server the indexer runs behind `supervisor/main.ts` (`npm run supervise -- --schema <name> --port <public port>`). The supervisor listens on the public port and starts `ponder start` on the first request. Requests wait until Ponder is ready, for at most `indexer.wakeTimeoutSeconds`; after that they get HTTP 503, while Ponder keeps catching up (it is stopped only when idle). The supervisor stops Ponder after `indexer.idleStopMinutes` without requests. While nobody uses the site, the indexer makes no RPC calls. On the next wake Ponder resumes from its checkpoint in Postgres. While running it polls the chain every `indexer.pollingSeconds` (Ponder's own default is 1 s). RPC requests are spaced to at most `networks.<name>.indexerRpcMaxRequestsPerSecond` (the provider's per-second credit limit, e.g. Infura answers HTTP 429 above it), and one `eth_getLogs` covers at most `networks.<name>.indexerEthGetLogsBlockRange` blocks.
 
 ## Local development
 

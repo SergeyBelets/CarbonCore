@@ -80,7 +80,8 @@ async function ponderReady(): Promise<boolean> {
   }
 }
 
-/// Starts Ponder if it is not running and resolves once it is ready; rejects after wakeTimeoutSeconds.
+/// Starts Ponder if it is not running and resolves once it is ready; rejects only if Ponder exits.
+/// The wait of a single request is bounded separately (waitReady), so a slow backfill is not interrupted.
 function wake(): Promise<void> {
   if (ready) return ready;
   log(`starting ponder (schema ${schema}, port ${ponderPort})`);
@@ -109,10 +110,8 @@ function wake(): Promise<void> {
     });
   });
   exited.catch(() => {}); // observed through `ready`
-  const deadline = Date.now() + wakeTimeoutSeconds * 1000;
   ready = (async () => {
     while (!(await Promise.race([ponderReady(), exited]))) {
-      if (Date.now() > deadline) throw new Error(`Indexer did not catch up within ${wakeTimeoutSeconds}s`);
       await new Promise((r) => setTimeout(r, 1000));
     }
     log("ponder ready");
@@ -122,6 +121,16 @@ function wake(): Promise<void> {
     if (child === proc) stop("wake failed");
   });
   return ready;
+}
+
+/// Waits for a waking Ponder for at most wakeTimeoutSeconds. On timeout only this request fails (HTTP 503):
+/// Ponder keeps catching up and is stopped only by the idle timer (idleStopMinutes without requests).
+function waitReady(): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Indexer did not catch up within ${wakeTimeoutSeconds}s; still catching up, retry later`)), wakeTimeoutSeconds * 1000);
+  });
+  return Promise.race([wake(), timeout]).finally(() => clearTimeout(timer));
 }
 
 function stop(reason: string): void {
@@ -170,7 +179,7 @@ const server = createServer((req, res) => {
     inFlight -= 1;
     lastRequest = Date.now();
   });
-  wake().then(
+  waitReady().then(
     () => proxy(req, res),
     (e: Error) => {
       res.writeHead(503, { "content-type": "text/plain", "access-control-allow-origin": "*" });

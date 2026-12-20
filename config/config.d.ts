@@ -13,6 +13,8 @@ export interface NetworkConfig {
   indexerUrl: string | null;
   indexerStatusUrl: string | null;
   indexerDatabase: "postgres" | "pglite";
+  indexerRpcMaxRequestsPerSecond: number;
+  indexerEthGetLogsBlockRange: number;
   explorerUrl: string | null;
   appUrl: string;
 }

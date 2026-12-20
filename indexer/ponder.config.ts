@@ -1,7 +1,7 @@
 // Indexer configuration. Network name from CARBONCORE_NETWORK; everything else from config/config.js.
 
 import { createConfig, factory } from "ponder";
-import { getAbiItem } from "viem";
+import { custom, getAbiItem, http, type Transport } from "viem";
 import {
   AddressBookAbi,
   InvoiceManagerAbi,
@@ -24,6 +24,35 @@ const network = selectNetwork(networkName);
 const d = network.deployment;
 const rpc = required(process.env[network.rpcUrlEnv], `environment variable ${network.rpcUrlEnv}`);
 const chain = "registry";
+
+// RPC transport that spaces requests evenly at no more than maxRequestsPerSecond. Ponder 0.18 ignores its own
+// (deprecated) maxRequestsPerSecond and never goes below 3 requests/s, which exceeds the per-second credit limit
+// of providers such as Infura (HTTP 429). Requests wait here, in order, before they are sent.
+function rateLimitedHttp(url: string, maxRequestsPerSecond: number): Transport {
+  if (!Number.isFinite(maxRequestsPerSecond) || maxRequestsPerSecond <= 0) {
+    throw new Error(`config: networks.${networkName}.indexerRpcMaxRequestsPerSecond must be a positive number`);
+  }
+  const intervalMs = 1000 / maxRequestsPerSecond;
+  let nextSlot = 0; // shared by every client Ponder creates from this transport
+  return (params) => {
+    const inner = http(url)(params);
+    return custom({
+      async request(args) {
+        const now = Date.now();
+        const slot = Math.max(now, nextSlot);
+        nextSlot = slot + intervalMs;
+        if (slot > now) await new Promise((resolve) => setTimeout(resolve, slot - now));
+        return inner.request(args);
+      },
+    })(params);
+  };
+}
+
+const maxRequestsPerSecond = required(network.indexerRpcMaxRequestsPerSecond, `networks.${networkName}.indexerRpcMaxRequestsPerSecond`);
+const ethGetLogsBlockRange = required(network.indexerEthGetLogsBlockRange, `networks.${networkName}.indexerEthGetLogsBlockRange`);
+if (!Number.isInteger(ethGetLogsBlockRange) || ethGetLogsBlockRange <= 0) {
+  throw new Error(`config: networks.${networkName}.indexerEthGetLogsBlockRange must be a positive integer`);
+}
 const startBlock = d.startBlock;
 
 const database =
@@ -36,7 +65,14 @@ const database =
 
 export default createConfig({
   database,
-  chains: { [chain]: { id: network.chainId, rpc, pollingInterval: config.indexer.pollingSeconds * 1000 } },
+  chains: {
+    [chain]: {
+      id: network.chainId,
+      rpc: rateLimitedHttp(rpc, maxRequestsPerSecond),
+      pollingInterval: config.indexer.pollingSeconds * 1000,
+      ethGetLogsBlockRange,
+    },
+  },
   contracts: {
     AddressBook: { chain, abi: AddressBookAbi, address: d.addressBook, startBlock },
     ParticipantNFT: { chain, abi: ParticipantNFTAbi, address: d.participantNft, startBlock },
