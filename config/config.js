@@ -165,8 +165,8 @@ export const config = {
     // On-demand mode (indexer/supervisor): Ponder runs only while the site is used. The supervisor listens on
     // the public indexer port, starts Ponder on the first request and stops it after idleStopMinutes without requests.
     idleStopMinutes: 10,
-    // Requests wait at most this long for a waking indexer to catch up; then they fail with HTTP 503 and the
-    // supervisor stops Ponder. Must cover a rate-limited backfill (see networks.*.indexerRpcMaxRequestsPerSecond).
+    // Requests wait at most this long for a waking indexer to catch up; then they fail with HTTP 503 while
+    // Ponder keeps catching up (it is stopped only after idleStopMinutes without requests).
     wakeTimeoutSeconds: 900,
     // Port of the Ponder process behind the supervisor (inside the container).
     ponderPort: 42070,
