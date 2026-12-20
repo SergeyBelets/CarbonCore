@@ -1,4 +1,5 @@
-// Indexer configuration. Network name from CARBONCORE_NETWORK; everything else from config/config.js.
+// Indexer configuration. Network name from CARBONCORE_NETWORK; RPC URL from the variable named by
+// networks.<name>.indexerRpcUrlEnv; everything else from config/config.js.
 
 import { createConfig, factory } from "ponder";
 import { custom, getAbiItem, http, type Transport } from "viem";
@@ -22,7 +23,7 @@ import { config, required, selectNetwork } from "../config/config.js";
 const networkName = required(process.env.CARBONCORE_NETWORK, "environment variable CARBONCORE_NETWORK");
 const network = selectNetwork(networkName);
 const d = network.deployment;
-const rpc = required(process.env[network.rpcUrlEnv], `environment variable ${network.rpcUrlEnv}`);
+const rpc = required(process.env[network.indexerRpcUrlEnv], `environment variable ${network.indexerRpcUrlEnv}`);
 const chain = "registry";
 
 // RPC transport that spaces requests evenly at no more than maxRequestsPerSecond. Ponder 0.18 ignores its own

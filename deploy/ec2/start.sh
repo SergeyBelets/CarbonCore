@@ -42,8 +42,8 @@ while IFS=$'\t' read -r secret_id key file env_name; do
     value="$(jq -er --arg k "$key" '.[$k] | select(type == "string" and length > 0)' <<<"${secret_cache[$secret_id]}")" \
       || { echo "Secret $secret_id has no non-empty string key \"$key\"" >&2; exit 1; }
     case "$key" in
-      rpcUrl) [[ "$value" =~ ^https://[^[:space:]\$]+$ ]] \
-        || { echo "Secret $secret_id: rpcUrl must be an https URL without spaces or \$" >&2; exit 1; } ;;
+      rpcUrl|indexerRpcUrl) [[ "$value" =~ ^https://[^[:space:]\$]+$ ]] \
+        || { echo "Secret $secret_id: $key must be an https URL without spaces or \$" >&2; exit 1; } ;;
       relayerPrivateKey) [[ "$value" =~ ^0x[0-9a-fA-F]{64}$ ]] \
         || { echo "Secret $secret_id: relayerPrivateKey must be 0x + 64 hex characters" >&2; exit 1; } ;;
     esac

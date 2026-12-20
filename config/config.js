@@ -35,6 +35,9 @@ export const config = {
       adminSafe: "0x5285B8c3c28e1C50D939Ab3e1ebBC739b80EBf80",
       // Environment variable with the RPC URL used by the deploy script and the relayer (never the URL itself).
       rpcUrlEnv: "CARBONCORE_MAINNET_RPC_URL",
+      // Environment variable with the RPC URL of the indexer only (secret key indexerRpcUrl on the server).
+      // A separate provider key, so the indexer backfill does not share the per-second limit with relayer and backend.
+      indexerRpcUrlEnv: "CARBONCORE_MAINNET_INDEXER_RPC_URL",
       // Public RPC proxy of the CarbonCore backend used by the frontend. Must be set before the frontend build.
       rpcProxyUrl: "https://api.app.carboncore.earth/rpc",
       // Public endpoint of the CarbonCore backend (document upload links). Must be set before the frontend build.
@@ -62,6 +65,7 @@ export const config = {
       // Rehearsal network.
       adminSafe: "0x5285B8c3c28e1C50D939Ab3e1ebBC739b80EBf80",
       rpcUrlEnv: "CARBONCORE_SEPOLIA_RPC_URL",
+      indexerRpcUrlEnv: "CARBONCORE_SEPOLIA_INDEXER_RPC_URL",
       rpcProxyUrl: "https://api.testnet.carboncore.earth/rpc",
       backendUrl: "https://api.testnet.carboncore.earth",
       relayerUrl: "https://relayer.testnet.carboncore.earth",
@@ -79,6 +83,8 @@ export const config = {
       // Anvil default account #1 acts as the Admin Safe on the local node (account #0 deploys).
       adminSafe: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
       rpcUrlEnv: "CARBONCORE_ANVIL_RPC_URL",
+      // The local node serves every service.
+      indexerRpcUrlEnv: "CARBONCORE_ANVIL_RPC_URL",
       rpcProxyUrl: "http://127.0.0.1:8788/rpc",
       backendUrl: "http://127.0.0.1:8788",
       relayerUrl: "http://127.0.0.1:8787",

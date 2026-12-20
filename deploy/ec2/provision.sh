@@ -2,7 +2,7 @@
 # One-time AWS setup of the CarbonCore server, run in AWS CloudShell from a clone of the repository:
 #   node deploy/ec2/render.mjs && bash deploy/ec2/provision.sh
 # Creates (or reuses, when it already exists) every resource it names:
-#   - Secrets Manager secret per network (asks for the RPC URL and the relayer key, hidden input)
+#   - Secrets Manager secret per network (asks for the RPC URL, the indexer RPC URL and the relayer key, hidden input)
 #   - S3 documents bucket: public read under the public prefix only, CORS for the frontends
 #   - IAM role + instance profile: read its secrets, write/read the bucket, SSM Session Manager
 #   - security group: 80/tcp, 443/tcp, 443/udp (no SSH; shell access goes through Session Manager)
@@ -26,12 +26,14 @@ for network in $NETWORKS; do
     continue
   fi
   read -rsp "RPC URL for $network: " rpc; echo
+  read -rsp "Indexer RPC URL for $network (separate provider key): " indexer_rpc; echo
   read -rsp "Relayer private key for $network (0x...): " key; echo
   [[ "$rpc" =~ ^https:// ]] || { echo "RPC URL must start with https://" >&2; exit 1; }
+  [[ "$indexer_rpc" =~ ^https:// ]] || { echo "Indexer RPC URL must start with https://" >&2; exit 1; }
   [[ "$key" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "Relayer key must be 0x + 64 hex characters" >&2; exit 1; }
   aws secretsmanager create-secret --name "$id" \
-    --secret-string "$(jq -n --arg r "$rpc" --arg k "$key" '{rpcUrl: $r, relayerPrivateKey: $k}')" >/dev/null
-  unset rpc key
+    --secret-string "$(jq -n --arg r "$rpc" --arg i "$indexer_rpc" --arg k "$key" '{rpcUrl: $r, indexerRpcUrl: $i, relayerPrivateKey: $k}')" >/dev/null
+  unset rpc indexer_rpc key
   echo "Secret $id created"
 done
 
