@@ -87,7 +87,14 @@ export declare const config: {
     contentTypes: string[];
     extensionContentTypes: Record<string, string>;
   };
-  indexer: { databaseUrlEnv: string; pollingSeconds: number; idleStopMinutes: number; wakeTimeoutSeconds: number; ponderPort: number };
+  indexer: {
+    databaseUrlEnv: string;
+    pollingSeconds: number;
+    idleStopMinutes: number;
+    wakeTimeoutSeconds: number;
+    ponderPort: number;
+    wakeOrigins: Record<string, string[]>;
+  };
   frontend: {
     walletConnectProjectId: string | null;
     locales: string[];
