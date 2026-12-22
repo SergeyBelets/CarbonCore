@@ -176,6 +176,13 @@ export const config = {
     wakeTimeoutSeconds: 900,
     // Port of the Ponder process behind the supervisor (inside the container).
     ponderPort: 42070,
+    // Only requests with one of these Origin headers (the network's frontend) wake Ponder or keep it awake.
+    // Other requests (bots, crawlers, monitors) get HTTP 503 while it sleeps and do not extend its idle time.
+    wakeOrigins: {
+      mainnet: ["https://app.carboncore.earth"],
+      sepolia: ["https://testnet.carboncore.earth"],
+      anvil: ["http://localhost:5173", "http://127.0.0.1:5173"],
+    },
   },
 
   frontend: {

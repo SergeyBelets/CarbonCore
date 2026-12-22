@@ -60,6 +60,9 @@ for (const name of hosting.networks) {
   if (!(config.relayer.allowedOrigins[name] ?? []).includes(new URL(network.appUrl).origin)) {
     throw new Error(`config: relayer.allowedOrigins.${name} must include ${new URL(network.appUrl).origin}`);
   }
+  if (!(config.indexer.wakeOrigins[name] ?? []).includes(new URL(network.appUrl).origin)) {
+    throw new Error(`config: indexer.wakeOrigins.${name} must include ${new URL(network.appUrl).origin}`);
+  }
   if (!(config.backend.allowedOrigins[name] ?? []).includes(new URL(network.appUrl).origin)) {
     throw new Error(`config: backend.allowedOrigins.${name} must include ${new URL(network.appUrl).origin}`);
   }

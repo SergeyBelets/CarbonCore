@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { config } from "../../config/config.js";
+import { config, required } from "../../config/config.js";
 
 const indexerDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The ponder CLI, resolved like an import of "ponder" from this file (npm workspaces hoist it to the root).
@@ -64,12 +64,17 @@ const publicPort = Number(argValue("--port"));
 const { ponderPort, idleStopMinutes, wakeTimeoutSeconds } = config.indexer;
 if (!Number.isInteger(publicPort) || publicPort === ponderPort) throw new Error(`--port must be an integer other than ${ponderPort}`);
 
+const networkName = required(process.env.CARBONCORE_NETWORK, "environment variable CARBONCORE_NETWORK");
+const wakeOrigins = required(config.indexer.wakeOrigins[networkName], `indexer.wakeOrigins.${networkName}`);
+if (!Array.isArray(wakeOrigins) || wakeOrigins.length === 0) throw new Error(`config: indexer.wakeOrigins.${networkName} must be a non-empty list`);
+
 const log = (message: string) => console.log(`${new Date().toISOString()} supervisor: ${message}`);
 
 let child: ChildProcess | null = null;
 let ready: Promise<void> | null = null;
 let lastRequest = Date.now();
 let inFlight = 0;
+let isReady = false; // Ponder is running and has reported /ready
 
 async function ponderReady(): Promise<boolean> {
   try {
@@ -97,6 +102,7 @@ function wake(): Promise<void> {
       if (child === proc) {
         child = null;
         ready = null;
+        isReady = false;
       }
       reject(e);
     });
@@ -105,6 +111,7 @@ function wake(): Promise<void> {
       if (child === proc) {
         child = null;
         ready = null;
+        isReady = false;
       }
       reject(new Error(`Indexer process exited (code ${code}, signal ${signal})`));
     });
@@ -114,6 +121,7 @@ function wake(): Promise<void> {
     while (!(await Promise.race([ponderReady(), exited]))) {
       await new Promise((r) => setTimeout(r, 1000));
     }
+    if (child === proc) isReady = true;
     log("ponder ready");
   })();
   // A failed wake is reported to the waiting requests; the next request tries again.
@@ -139,6 +147,7 @@ function stop(reason: string): void {
   child.kill("SIGTERM");
   child = null;
   ready = null;
+  isReady = false;
 }
 
 setInterval(() => {
@@ -173,11 +182,19 @@ const server = createServer((req, res) => {
     res.end();
     return;
   }
-  lastRequest = Date.now();
+  // Only the network's frontend wakes Ponder and keeps it awake. Other clients are served while it is ready
+  // anyway, but neither start it nor extend its idle time, so bots and monitors cost no RPC credits.
+  const fromSite = wakeOrigins.includes(req.headers.origin ?? "");
+  if (!fromSite && !isReady) {
+    res.writeHead(503, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+    res.end("Indexer asleep: it wakes only for requests from the CarbonCore site");
+    return;
+  }
+  if (fromSite) lastRequest = Date.now();
   inFlight += 1;
   res.on("close", () => {
     inFlight -= 1;
-    lastRequest = Date.now();
+    if (fromSite) lastRequest = Date.now();
   });
   waitReady().then(
     () => proxy(req, res),
