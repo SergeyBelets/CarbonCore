@@ -3,6 +3,8 @@ pragma solidity 0.8.33;
 
 import {Test} from "forge-std/Test.sol";
 import {Deploy} from "../../script/Deploy.s.sol";
+import {DeployVintageRegistry} from "../../script/DeployVintageRegistry.s.sol";
+import {IVintageRegistry} from "../../src/interfaces/IVintageRegistry.sol";
 import {AddressBook} from "../../src/upgrade/AddressBook.sol";
 import {ModuleKeys} from "../../src/libraries/ModuleKeys.sol";
 import {ModuleBase} from "../../src/base/ModuleBase.sol";
@@ -124,5 +126,33 @@ contract DeployTest is Test {
         vm.prank(user);
         uint256 id = ParticipantNFT(d.participantNft).createProfile(keccak256("kyc"), "uri");
         assertEq(ParticipantNFT(d.participantNft).ownerOf(id), user);
+    }
+
+    function test_replaceVintageRegistry() public {
+        DeployVintageRegistry replacer = new DeployVintageRegistry();
+        p.adminSafe = address(script);
+        Deploy.Deployment memory d = _deploy();
+        AddressBook book = AddressBook(d.addressBook);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(DeployVintageRegistry.NotAdmin.selector, address(replacer), address(script))
+        );
+        replacer.replace(book, d.forwarder, address(replacer));
+
+        vm.prank(address(script));
+        book.transferOwnership(address(replacer));
+        vm.prank(address(replacer));
+        book.acceptOwnership();
+
+        vm.mockCall(d.vintageRegistry, abi.encodeCall(IVintageRegistry.vintageCount, ()), abi.encode(1));
+        vm.expectRevert(abi.encodeWithSelector(DeployVintageRegistry.VintagesExist.selector, 1));
+        replacer.replace(book, d.forwarder, address(replacer));
+        vm.clearMockedCalls();
+
+        address registry = replacer.replace(book, d.forwarder, address(replacer));
+        assertTrue(registry != d.vintageRegistry);
+        assertEq(book.getModule(ModuleKeys.VINTAGE_REGISTRY), registry);
+        assertEq(address(ModuleBase(registry).addressBook()), d.addressBook);
+        assertEq(ERC2771Context(registry).trustedForwarder(), d.forwarder);
     }
 }

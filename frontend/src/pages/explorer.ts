@@ -6,7 +6,7 @@ import { verifyDocument } from "../documents/documents.ts";
 import { network } from "../env.ts";
 import { t } from "../i18n/i18n.ts";
 import { h, shortHex } from "../ui/dom.ts";
-import { address, badge, label, link, table, tonnes, utcDate } from "../ui/format.ts";
+import { address, badge, enums, label, link, table, tonnes, utcDate } from "../ui/format.ts";
 import { section, type PageRender } from "./common.ts";
 
 export const home: PageRender = async (root) => {
@@ -121,12 +121,12 @@ export const territoryPage: PageRender = async (root, [id]) => {
 
 export const vintagePage: PageRender = async (root, [id]) => {
   const data = await gql<{
-    vintage: { id: string; territoryId: string; status: number; periodStart: string; periodEnd: string; tonnes: string; bufferBps: number; token: string; reportHash: Hex; reportUri: string | null; monitoringReportHash: Hex; monitoringReportUri: string | null; actualTonnes: string; shortfallTonnes: string; retiredAmount: string; article6Mode: number; correspondingAdjustment: boolean; vvbTokenId: string } | null;
+    vintage: { id: string; territoryId: string; status: number; periodStart: string; periodEnd: string; tonnes: string; bufferBps: number; token: string; reportHash: Hex; reportUri: string | null; monitoringReportHash: Hex; monitoringReportUri: string | null; actualTonnes: string; shortfallTonnes: string; verifiedThrough: string; retiredAmount: string; article6Mode: number; correspondingAdjustment: boolean; vvbTokenId: string } | null;
     retirements: Page<{ id: string; amount: string; beneficiary: string; timestamp: string }>;
     activitys: Page<{ event: string; timestamp: string; txHash: string }>;
   }>(
     `query($id: BigInt!, $subject: String!) {
-      vintage(id: $id) { id territoryId status periodStart periodEnd tonnes bufferBps token reportHash reportUri monitoringReportHash monitoringReportUri actualTonnes shortfallTonnes retiredAmount article6Mode correspondingAdjustment vvbTokenId }
+      vintage(id: $id) { id territoryId status periodStart periodEnd tonnes bufferBps token reportHash reportUri monitoringReportHash monitoringReportUri actualTonnes shortfallTonnes verifiedThrough retiredAmount article6Mode correspondingAdjustment vvbTokenId }
       retirements(where: { vintageId: $id }, orderBy: "id", orderDirection: "desc") { items { id amount beneficiary timestamp } }
       activitys(where: { subjectId: $subject }, orderBy: "blockNumber", orderDirection: "desc") { items { event timestamp txHash } }
     }`,
@@ -146,6 +146,7 @@ export const vintagePage: PageRender = async (root, [id]) => {
     section("vintage.details", kv([
       ["col.territory", link(`#/territory/${v.territoryId}`, `#${v.territoryId}`)],
       ["col.period", `${utcDate(v.periodStart)} – ${utcDate(v.periodEnd)}`],
+      ["col.verifiedThrough", v.verifiedThrough === "0" ? "—" : utcDate(v.verifiedThrough)],
       ["col.tonnes", v.tonnes],
       ["col.buffer", `${v.bufferBps / 100}%`],
       ["col.actualTonnes", v.actualTonnes],
@@ -183,12 +184,19 @@ export const certificatePage: PageRender = async (root, [id]) => {
     root.append(h("p", { class: "empty" }, t("certificate.notFound", { id })));
     return;
   }
+  // The receipt is permanent; the coverage of its series can change later.
+  const { vintage: series } = await gql<{ vintage: { status: number; shortfallTonnes: string } }>(
+    `query($id: BigInt!) { vintage(id: $id) { status shortfallTonnes } }`,
+    { id: r.vintageId },
+  );
+  const inShortfall = enums.vintage[series.status] === "SHORTFALL";
   root.append(h("section", { class: "card certificate" },
     h("h2", {}, t("certificate.heading", { id: r.id })),
     h("p", { class: "big" }, tonnes(r.amount)),
     kv([
       ["col.beneficiary", r.beneficiary],
       ["col.date", utcDate(r.timestamp)],
+      ["col.coverage", h("span", { class: inShortfall ? "error" : "" }, inShortfall ? t("certificate.shortfall", { tonnes: series.shortfallTonnes }) : t("certificate.covered"))],
       ["col.vintage", link(`#/vintage/${r.vintageId}`, `#${r.vintageId}`)],
       ["col.territory", link(`#/territory/${r.territoryId}`, `#${r.territoryId}`)],
       ["col.correspondingAdjustment", t(r.correspondingAdjustment ? "yes" : "no")],

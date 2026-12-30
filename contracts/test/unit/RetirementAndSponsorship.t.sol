@@ -56,10 +56,9 @@ contract RetirementAndSponsorshipTest is MarketBase {
         assertTrue(retirements.getRetirement(rid).correspondingAdjustment);
     }
 
-    function test_retire_onlyVerified() public {
+    function test_retire_fromIssuance_untilShortfall() public {
         (uint256 vintageId, IVintageToken vt) = _bought(10 * T);
         vm.prank(buyer);
-        vm.expectRevert(abi.encodeWithSelector(IVintageToken.NotRetirable.selector, vintageId));
         retirements.retire(buyerToken, address(vt), T, "Acme Ltd", HASH);
 
         vm.warp(vintages.getVintage(vintageId).periodEnd);

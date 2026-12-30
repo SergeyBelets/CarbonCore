@@ -85,6 +85,7 @@ export const proponentPage: PageRender = async (root) => {
         act("issuanceManager", "issue", "action.issue", {}, { onDone: reload }),
         act("vintageRegistry", "submitMonitoringReport", "action.submitMonitoringReport", { reportHash: { kind: "document", uriField: "uri" } }, { onDone: reload }),
         act("issuanceManager", "settleShortfall", "action.settleShortfall", {}, { onDone: reload }),
+        act("vintageRegistry", "confirmCoverage", "action.confirmCoverage", {}, { onDone: reload }),
         act("issuanceManager", "releaseBuffer", "action.releaseBuffer", {}, { onDone: reload }),
         act("vintageRegistry", "resetForNewVvb", "action.resetForNewVvb", {}, { onDone: reload }),
       )),
@@ -133,12 +134,14 @@ export const vvbPage: PageRender = async (root) => {
     section("vvb.vintages",
       table([t("col.id"), t("col.territory"), t("col.status"), t("col.period"), t("col.tonnes")], vintages.map((v) => [link(`#/vintage/${v.id}`, `#${v.id}`), `#${v.territoryId}`, badge("vintage", v.status), `${utcDate(v.periodStart)} – ${utcDate(v.periodEnd)}`, v.tonnes]), t("empty.vintages")),
       actions(
+        act("vintageRegistry", "setCreditingStart", "action.setCreditingStart", { creditingStart: { kind: "date" }, basisHash: doc }, { onDone: reload }),
         act("vintageRegistry", "startVerification", "action.startVerification", {}, { onDone: reload }),
         act("vintageRegistry", "requestRevision", "action.requestVintageRevision", { commentHash: doc }, { onDone: reload }),
         act("vintageRegistry", "reject", "action.rejectVintage", { reasonHash: doc }, { onDone: reload }),
-        act("vintageRegistry", "authorize", "action.authorize", { bufferBps: { kind: "percentBps" } }, { onDone: reload }),
+        act("vintageRegistry", "authorize", "action.authorize", { bufferBps: { kind: "percentBps" }, verifiedThrough: { kind: "date" } }, { onDone: reload }),
         act("vintageRegistry", "requestMonitoringRevision", "action.requestMonitoringRevision", { commentHash: doc }, { onDone: reload }),
         act("vintageRegistry", "verifyMonitoring", "action.verifyMonitoring", {}, { onDone: reload }),
+        act("vintageRegistry", "correctVolume", "action.correctVolume", { reasonHash: doc }, { onDone: reload }),
         act("issuanceManager", "reverse", "action.reverse", { reasonHash: doc }, { onDone: reload }),
       )),
   );

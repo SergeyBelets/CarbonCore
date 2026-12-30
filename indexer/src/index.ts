@@ -58,7 +58,7 @@ async function refreshTerritory(context: Context, territoryId: bigint, block: Bl
     .onConflictDoUpdate(row);
 }
 
-async function refreshVintage(context: Context, vintageId: bigint, block: Block, uris: { reportUri?: string; monitoringReportUri?: string } = {}) {
+async function refreshVintage(context: Context, vintageId: bigint, block: Block, uris: { reportUri?: string; monitoringReportUri?: string | null } = {}) {
   const v = await context.client.readContract({
     abi: context.contracts.VintageRegistry.abi,
     address: context.contracts.VintageRegistry.address as Address,
@@ -89,6 +89,8 @@ async function refreshVintage(context: Context, vintageId: bigint, block: Block,
     monitoringReportHash: v.monitoringReportHash,
     actualTonnes: v.actualTonnes,
     shortfallTonnes: v.shortfallTonnes,
+    verifiedThrough: BigInt(v.verifiedThrough),
+    shortfallProcessed: v.shortfallProcessed,
     retiredAmount: retired,
     updatedAt: block.timestamp,
     ...uris,
@@ -361,6 +363,7 @@ const vintageEvents = [
   "MonitoringRevisionRequested",
   "MonitoringVerified",
   "ShortfallSettled",
+  "ShortfallRemaining",
 ] as const;
 
 for (const name of vintageEvents) {
@@ -374,6 +377,14 @@ for (const name of vintageEvents) {
 ponder.on("VintageRegistry:ReportSubmitted", async ({ event, context }) => {
   await refreshVintage(context, event.args.vintageId, event.block, { reportUri: event.args.uri });
   await logActivity(context, event, "VintageRegistry", "ReportSubmitted", `vintage:${event.args.vintageId}`);
+});
+// The correction replaces the stored report hash with the hash of the VVB's reason, so the old report URI no longer matches.
+ponder.on("VintageRegistry:VolumeCorrected", async ({ event, context }) => {
+  await refreshVintage(context, event.args.vintageId, event.block, { monitoringReportUri: null });
+  await logActivity(context, event, "VintageRegistry", "VolumeCorrected", `vintage:${event.args.vintageId}`);
+});
+ponder.on("VintageRegistry:CreditingStartSet", async ({ event, context }) => {
+  await logActivity(context, event, "VintageRegistry", "CreditingStartSet", `territory:${event.args.territoryId}`);
 });
 ponder.on("VintageRegistry:MonitoringReportSubmitted", async ({ event, context }) => {
   await refreshVintage(context, event.args.vintageId, event.block, { monitoringReportUri: event.args.uri });

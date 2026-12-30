@@ -75,3 +75,15 @@ Tests use only real contracts. The single test-only contract is `test/utils/Test
 ## License
 
 Proprietary, see `/LICENSE`. SPDX identifier: `LicenseRef-CarbonCore-Proprietary`.
+
+## Replacing the VintageRegistry
+
+`script/deploy-vintage-registry.mjs` deploys a new `VintageRegistry` and registers it in the `AddressBook` of an existing deployment. The signer must be the Admin. It stops when the current registry already has vintages, because records are not migrated.
+
+```
+node script/deploy-vintage-registry.mjs <network> -- <wallet options> --sender <admin>              # simulation
+node script/deploy-vintage-registry.mjs <network> -- <wallet options> --sender <admin> --broadcast  # sends 2 transactions
+node script/check-deployment.mjs <network>
+```
+
+Commit the new address in `config/deployments.json`, then update the server (`deploy/ec2/README.md`, Update). The indexer, frontend and contract must be updated together: the ABI of the registry has changed.

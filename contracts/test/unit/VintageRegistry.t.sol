@@ -6,18 +6,14 @@ import {IVintageRegistry} from "../../src/interfaces/IVintageRegistry.sol";
 import {ITerritoryRegistry} from "../../src/interfaces/ITerritoryRegistry.sol";
 import {ModuleBase} from "../../src/base/ModuleBase.sol";
 import {Roles} from "../../src/libraries/Roles.sol";
-import {ModuleKeys} from "../../src/libraries/ModuleKeys.sol";
 import {VintagePeriod} from "../../src/libraries/VintagePeriod.sol";
-import {IAddressBook} from "../../src/interfaces/IAddressBook.sol";
-import {IReferenceRegistry} from "../../src/interfaces/IReferenceRegistry.sol";
-import {ReferenceRegistry} from "../../src/registry/ReferenceRegistry.sol";
 
 contract VintageRegistryTest is VintageRegistryBase {
     ITerritoryRegistry.Article6Mode internal constant NONE = ITerritoryRegistry.Article6Mode.NONE;
     ITerritoryRegistry.Article6Mode internal constant A62 = ITerritoryRegistry.Article6Mode.ARTICLE_6_2;
 
     // ------------------------------------------------------------------
-    // Forecast submission and periods (ex-ante)
+    // Submission and periods
     // ------------------------------------------------------------------
 
     function test_submit_storesPeriodAndEmits() public {
@@ -36,45 +32,85 @@ contract VintageRegistryTest is VintageRegistryBase {
         assertFalse(vintages.isRetirable(vintageId));
     }
 
-    function test_submit_mustPrecedePeriod() public {
+    function test_submit_periodMustHaveStarted() public {
         uint256 id = _validatedFor(NONE);
         uint64 start = _firstStart(id);
-        vm.warp(start);
+        for (uint256 i; i < 2; ++i) {
+            vm.warp(uint256(start) - 1 + i); // one second before, exactly at the start
+            vm.prank(proponent);
+            vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.PeriodNotStarted.selector, start));
+            vintages.submitReport(id, start, HASH, URI);
+        }
+        vm.warp(uint256(start) + 1);
         vm.prank(proponent);
-        vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.PeriodAlreadyStarted.selector, start));
         vintages.submitReport(id, start, HASH, URI);
-        vm.warp(start - 1);
-        _submit(id, start);
     }
 
-    function test_submit_leadWindow() public {
+    function test_creditingStart_boundaries() public {
+        vm.warp(3 * uint256(YEAR));
         uint256 id = _validatedFor(NONE);
-        uint64 nowTs = uint64(block.timestamp);
-        uint64 tooFar = nowTs + LEAD + 1;
+        uint64 from = _validFrom(id);
+        uint64 credit = from - YEAR + 1 days;
+        assertEq(vintages.creditingStartOf(id), from);
+        uint64 until = registry.getTerritory(id).validUntil;
+
+        vm.startPrank(vvb);
+        vm.expectRevert(IVintageRegistry.EmptyHash.selector);
+        vintages.setCreditingStart(id, credit, bytes32(0));
+        vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.InvalidCreditingStart.selector, 0, from));
+        vintages.setCreditingStart(id, 0, HASH);
+        vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.InvalidCreditingStart.selector, from, from));
+        vintages.setCreditingStart(id, from, HASH);
+        vm.expectEmit(address(vintages));
+        emit IVintageRegistry.CreditingStartSet(id, vvbToken, credit, HASH);
+        vintages.setCreditingStart(id, credit, HASH);
+        vm.stopPrank();
+        assertEq(vintages.creditingStartOf(id), credit);
+
         vm.prank(proponent);
-        vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.TooEarly.selector, tooFar, tooFar - LEAD));
-        vintages.submitReport(id, tooFar, HASH, URI);
-        _submit(id, nowTs + LEAD);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IVintageRegistry.PeriodOutsideValidity.selector, credit - 1, credit - 1 + YEAR, credit, until
+            )
+        );
+        vintages.submitReport(id, credit - 1, HASH, URI);
+        _submit(id, credit);
     }
 
-    function test_submit_leadTimeNotSetReverts() public {
+    function test_creditingStart_onlyTerritoryVvb() public {
         uint256 id = _validatedFor(NONE);
-        ReferenceRegistry fresh = new ReferenceRegistry(IAddressBook(address(book)), address(forwarder));
-        vm.prank(admin);
-        book.setModule(ModuleKeys.REFERENCE_REGISTRY, address(fresh));
-        uint64 start = _firstStart(id);
+        address[3] memory others = [proponent, admin, vvb2];
+        for (uint256 i; i < others.length; ++i) {
+            vm.prank(others[i]);
+            vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.NotTerritoryVvb.selector, 0, others[i]));
+            vintages.setCreditingStart(id, 1, HASH);
+        }
+        _revokeAccreditation(vvbToken, STANDARD_1);
+        vm.prank(vvb);
+        vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.VvbNotAccredited.selector, vvbToken, STANDARD_1));
+        vintages.setCreditingStart(id, 1, HASH);
+    }
+
+    function test_creditingStart_endsWithValidation() public {
+        vm.warp(YEAR);
+        uint256 id = _validatedFor(NONE);
+        uint64 credit = _validFrom(id) - 1;
+        vm.prank(vvb);
+        vintages.setCreditingStart(id, credit, HASH);
+        vm.warp(uint256(registry.getTerritory(id).validUntil) + 1);
         vm.prank(proponent);
-        vm.expectRevert(IReferenceRegistry.IssuanceLeadTimeNotSet.selector);
-        vintages.submitReport(id, start, HASH, URI);
+        registry.requestValidation(id, vvbToken, STANDARD_1);
+        vm.startPrank(vvb);
+        registry.acceptValidation(id);
+        registry.validate(id, METHOD_S1, NONE, uint64(block.timestamp) + TERM, true, HASH);
+        vm.stopPrank();
+        assertEq(vintages.creditingStartOf(id), block.timestamp, "record of the previous validation is void");
     }
 
     function test_submit_validityBoundaries() public {
         uint256 id = _validatedFor(NONE);
         uint64 from = _validFrom(id);
         uint64 until = registry.getTerritory(id).validUntil;
-        vm.prank(admin);
-        refs.setIssuanceLeadTime(TERM);
-
         // the period may end exactly at validUntil, not one second later
         vm.prank(proponent);
         vm.expectRevert(
@@ -83,6 +119,7 @@ contract VintageRegistryTest is VintageRegistryBase {
             )
         );
         vintages.submitReport(id, until - YEAR + 1, HASH, URI);
+        // reported after the start of the last year, still inside the validity
         uint256 last = _submit(id, until - YEAR);
         assertEq(vintages.getVintage(last).periodEnd, until);
     }
@@ -91,7 +128,7 @@ contract VintageRegistryTest is VintageRegistryBase {
         uint256 id = _validatedFor(NONE);
         uint64 start = _firstStart(id);
         uint256 first = _submit(id, start);
-        vm.warp(start + YEAR - LEAD);
+        vm.warp(uint256(start) + YEAR);
 
         vm.prank(proponent);
         vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.PeriodOverlaps.selector, id, first));
@@ -201,6 +238,7 @@ contract VintageRegistryTest is VintageRegistryBase {
         vm.prank(proponent);
         nft.transferFrom(proponent, stranger, proponentToken);
         uint64 from = _firstStart(id);
+        vm.warp(uint256(from) + 1);
         vm.prank(stranger);
         vintages.submitReport(id, from, HASH, URI);
     }
@@ -230,7 +268,7 @@ contract VintageRegistryTest is VintageRegistryBase {
             vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.NotTerritoryVvb.selector, vintageId, others[i]));
             vintages.reject(vintageId, HASH);
             vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.NotTerritoryVvb.selector, vintageId, others[i]));
-            vintages.authorize(vintageId, TONNES, BUFFER_BPS);
+            vintages.authorize(vintageId, TONNES, BUFFER_BPS, uint64(block.timestamp));
             vm.stopPrank();
         }
     }
@@ -272,12 +310,12 @@ contract VintageRegistryTest is VintageRegistryBase {
         uint256 vintageId = _vintageTo(IVintageRegistry.VintageStatus.UNDER_VERIFICATION, A62);
         vm.startPrank(vvb);
         vm.expectRevert(IVintageRegistry.ZeroTonnes.selector);
-        vintages.authorize(vintageId, 0, BUFFER_BPS);
+        vintages.authorize(vintageId, 0, BUFFER_BPS, uint64(block.timestamp));
         vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.InvalidBuffer.selector, 10_000));
-        vintages.authorize(vintageId, TONNES, 10_000);
+        vintages.authorize(vintageId, TONNES, 10_000, uint64(block.timestamp));
         vm.expectEmit(address(vintages));
-        emit IVintageRegistry.IssuanceAuthorized(vintageId, vvbToken, TONNES, 9_999, A62);
-        vintages.authorize(vintageId, TONNES, 9_999);
+        emit IVintageRegistry.IssuanceAuthorized(vintageId, vvbToken, TONNES, 9_999, A62, uint64(block.timestamp));
+        vintages.authorize(vintageId, TONNES, 9_999, uint64(block.timestamp));
         vm.stopPrank();
         IVintageRegistry.Vintage memory v = vintages.getVintage(vintageId);
         assertEq(v.tonnes, TONNES);
@@ -287,20 +325,84 @@ contract VintageRegistryTest is VintageRegistryBase {
         assertEq(uint256(v.article6Mode), uint256(A62));
     }
 
+    function test_authorize_verifiedThroughBoundaries() public {
+        uint256 vintageId = _vintageTo(IVintageRegistry.VintageStatus.UNDER_VERIFICATION, NONE);
+        IVintageRegistry.Vintage memory v = vintages.getVintage(vintageId);
+        uint64 nowTs = v.periodStart + 100 days;
+        vm.warp(nowTs);
+        vm.startPrank(vvb);
+        uint64[2] memory duringPeriod = [v.periodStart, nowTs + 1];
+        for (uint256 i; i < duringPeriod.length; ++i) {
+            vm.expectRevert(
+                abi.encodeWithSelector(
+                    IVintageRegistry.InvalidVerifiedThrough.selector, duringPeriod[i], v.periodStart, nowTs
+                )
+            );
+            vintages.authorize(vintageId, TONNES, BUFFER_BPS, duringPeriod[i]);
+        }
+        vm.warp(uint256(v.periodEnd) + 1);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IVintageRegistry.InvalidVerifiedThrough.selector, v.periodEnd + 1, v.periodStart, v.periodEnd
+            )
+        );
+        vintages.authorize(vintageId, TONNES, BUFFER_BPS, v.periodEnd + 1);
+        vintages.authorize(vintageId, TONNES, BUFFER_BPS, v.periodEnd);
+        vm.stopPrank();
+        assertEq(vintages.getVintage(vintageId).verifiedThrough, v.periodEnd);
+    }
+
+    function test_markIssued_revokedVvbBlocked() public {
+        uint256 vintageId = _vintageTo(IVintageRegistry.VintageStatus.AUTHORIZED, NONE);
+        _revokeAccreditation(vvbToken, STANDARD_1);
+        vm.prank(issuanceManager);
+        vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.VvbNotAccredited.selector, vvbToken, STANDARD_1));
+        vintages.markIssued(vintageId, token);
+    }
+
+    function test_correctVolume_checks() public {
+        uint256 pending = _vintageTo(IVintageRegistry.VintageStatus.AUTHORIZED, NONE);
+        vm.prank(vvb);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IVintageRegistry.InvalidVintageStatus.selector, pending, IVintageRegistry.VintageStatus.AUTHORIZED
+            )
+        );
+        vintages.correctVolume(pending, 1, HASH);
+        vm.prank(issuanceManager);
+        vintages.markIssued(pending, token);
+        vm.prank(proponent);
+        vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.NotTerritoryVvb.selector, pending, proponent));
+        vintages.correctVolume(pending, 1, HASH);
+        vm.startPrank(vvb);
+        vm.expectRevert(IVintageRegistry.EmptyHash.selector);
+        vintages.correctVolume(pending, 1, bytes32(0));
+        vintages.correctVolume(pending, type(uint256).max, HASH); // no overflow, status kept
+        assertEq(uint256(_vStatus(pending)), uint256(IVintageRegistry.VintageStatus.ISSUED));
+        vintages.correctVolume(pending, 0, HASH);
+        assertEq(vintages.getVintage(pending).shortfallTonnes, TONNES);
+        vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.NotCovered.selector, pending, TONNES));
+        vintages.confirmCoverage(pending);
+        vintages.correctVolume(pending, TONNES, HASH); // raised back: covered
+        assertEq(uint256(_vStatus(pending)), uint256(IVintageRegistry.VintageStatus.VERIFIED));
+        vm.stopPrank();
+    }
+
     function test_authorize_zeroBufferAllowed() public {
         uint256 vintageId = _vintageTo(IVintageRegistry.VintageStatus.UNDER_VERIFICATION, NONE);
         vm.prank(vvb);
-        vintages.authorize(vintageId, 1, 0);
+        vintages.authorize(vintageId, 1, 0, uint64(block.timestamp));
         assertEq(vintages.getVintage(vintageId).bufferBps, 0);
     }
 
     function test_verificationCompletesAfterExpiry() public {
         uint256 vintageId = _vintageTo(IVintageRegistry.VintageStatus.UNDER_VERIFICATION, NONE);
         uint256 id = vintages.getVintage(vintageId).territoryId;
+        uint64 end = vintages.getVintage(vintageId).periodEnd;
         vm.warp(registry.getTerritory(id).validUntil + 1);
         assertEq(uint256(registry.statusOf(id)), uint256(ITerritoryRegistry.TerritoryStatus.EXPIRED));
         vm.prank(vvb);
-        vintages.authorize(vintageId, TONNES, BUFFER_BPS);
+        vintages.authorize(vintageId, TONNES, BUFFER_BPS, end);
         vm.prank(issuanceManager);
         vintages.markIssued(vintageId, token);
         assertEq(uint256(_vStatus(vintageId)), uint256(IVintageRegistry.VintageStatus.ISSUED));
@@ -358,7 +460,7 @@ contract VintageRegistryTest is VintageRegistryBase {
     }
 
     // ------------------------------------------------------------------
-    // Ex-post monitoring
+    // Final monitoring
     // ------------------------------------------------------------------
 
     function test_monitoring_onlyAfterPeriodEnd() public {
@@ -398,7 +500,7 @@ contract VintageRegistryTest is VintageRegistryBase {
         vintages.requestMonitoringRevision(vintageId, bytes32(0));
     }
 
-    function test_monitoring_actualAtOrAboveForecast_verified() public {
+    function test_monitoring_actualAtOrAboveIssued_verified() public {
         uint256 vintageId = _vintageTo(IVintageRegistry.VintageStatus.MONITORING_SUBMITTED, NONE);
         vm.expectEmit(address(vintages));
         emit IVintageRegistry.MonitoringVerified(vintageId, vvbToken, TONNES + 50, 0);
@@ -425,6 +527,7 @@ contract VintageRegistryTest is VintageRegistryBase {
         vm.expectRevert(abi.encodeWithSelector(ModuleBase.UnauthorizedModule.selector, vvb));
         vintages.markShortfallSettled(vintageId);
 
+        _mockLiability((TONNES - 1) * 1e18, 0);
         vm.expectEmit(address(vintages));
         emit IVintageRegistry.ShortfallSettled(vintageId, 1);
         vm.prank(issuanceManager);
@@ -492,7 +595,7 @@ contract VintageRegistryTest is VintageRegistryBase {
         vm.prank(vvb);
         vintages.startVerification(pending);
         vm.prank(vvb);
-        vintages.authorize(pending, TONNES, BUFFER_BPS);
+        vintages.authorize(pending, TONNES, BUFFER_BPS, uint64(block.timestamp));
 
         vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.VvbStillAccredited.selector, pending, vvbToken));
         vintages.resetForNewVvb(pending);
@@ -576,13 +679,13 @@ contract VintageRegistryTest is VintageRegistryBase {
 
         vm.prank(vvb2);
         vm.expectRevert(abi.encodeWithSelector(IVintageRegistry.VvbChanged.selector, vintageId, vvbToken, vvb2Token));
-        vintages.authorize(vintageId, TONNES, BUFFER_BPS);
+        vintages.authorize(vintageId, TONNES, BUFFER_BPS, uint64(block.timestamp));
 
         vintages.resetForNewVvb(vintageId);
         vm.prank(vvb2);
         vintages.startVerification(vintageId);
         vm.prank(vvb2);
-        vintages.authorize(vintageId, TONNES, BUFFER_BPS);
+        vintages.authorize(vintageId, TONNES, BUFFER_BPS, uint64(block.timestamp));
     }
 
     function test_unknownVintageReverts() public {
