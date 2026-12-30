@@ -69,14 +69,14 @@ function activityTable(items: { event: string; timestamp: string; txHash: string
 
 export const territoryPage: PageRender = async (root, [id]) => {
   const data = await gql<{
-    territory: (TerritoryRow & { geometryHash: Hex; documentsRoot: Hex; methodologyId: string; article6Mode: number; validFrom: string; warningsReviewed: boolean }) | null;
+    territory: (TerritoryRow & { name: string | null; geometryHash: Hex; documentsRoot: Hex; methodologyId: string; article6Mode: number; validFrom: string; warningsReviewed: boolean }) | null;
     territoryDocuments: Page<{ documentTypeId: string; documentHash: Hex; uri: string; addedAt: string }>;
     vintages: Page<{ id: string; status: number; periodStart: string; periodEnd: string; tonnes: string; token: string }>;
     activitys: Page<{ event: string; timestamp: string; txHash: string }>;
     reversals: Page<{ vintageId: string; amount: string; unrecovered: string; timestamp: string }>;
   }>(
     `query($id: BigInt!, $subject: String!) {
-      territory(id: $id) { id status proponentTokenId standardId vvbTokenId validUntil issuedVintages geometryHash documentsRoot methodologyId article6Mode validFrom warningsReviewed }
+      territory(id: $id) { id name status proponentTokenId standardId vvbTokenId validUntil issuedVintages geometryHash documentsRoot methodologyId article6Mode validFrom warningsReviewed }
       territoryDocuments(where: { territoryId: $id }, orderBy: "addedAt") { items { documentTypeId documentHash uri addedAt } }
       vintages(where: { territoryId: $id }, orderBy: "periodStart") { items { id status periodStart periodEnd tonnes token } }
       reversals(where: { territoryId: $id }) { items { vintageId amount unrecovered timestamp } }
@@ -92,6 +92,7 @@ export const territoryPage: PageRender = async (root, [id]) => {
   root.append(
     h("h2", {}, t("territory.title", { id: x.id }), " ", badge("territory", x.status)),
     section("territory.details", kv([
+      ["col.name", x.name ?? "—"],
       ["col.proponent", `#${x.proponentTokenId}`],
       ["col.standard", x.standardId],
       ["col.methodology", x.methodologyId],

@@ -411,6 +411,11 @@ ponder.on("IssuanceManager:VintageIssued", async ({ event, context }) => {
   await logActivity(context, event, "IssuanceManager", "VintageIssued", `vintage:${event.args.vintageId}`);
 });
 
+ponder.on("IssuanceManager:TerritoryNameSet", async ({ event, context }) => {
+  await context.db.update(schema.territory, { id: event.args.territoryId }).set({ name: event.args.name, updatedAt: event.block.timestamp });
+  await logActivity(context, event, "IssuanceManager", "TerritoryNameSet", `territory:${event.args.territoryId}`);
+});
+
 ponder.on("IssuanceManager:Reversal", async ({ event, context }) => {
   await context.db.insert(schema.reversal).values({
     id: event.id,

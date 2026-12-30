@@ -45,6 +45,19 @@
   },
   {
     "type": "function",
+    "name": "MAX_TERRITORY_NAME_BYTES",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "TONNE",
     "inputs": [],
     "outputs": [
@@ -164,6 +177,24 @@
   },
   {
     "type": "function",
+    "name": "setTerritoryName",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "settleShortfall",
     "inputs": [
       {
@@ -174,6 +205,25 @@
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "territoryNameOf",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -340,6 +390,31 @@
   },
   {
     "type": "event",
+    "name": "TerritoryNameSet",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "vvbTokenId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "VintageIssued",
     "inputs": [
       {
@@ -406,6 +481,11 @@
         "internalType": "uint256"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidTerritoryName",
+    "inputs": []
   },
   {
     "type": "error",
@@ -540,6 +620,50 @@
   {
     "type": "error",
     "name": "NothingIssued",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "TerritoryNameFrozen",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "TerritoryNameNotSet",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "TerritoryNameTaken",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "TerritoryNotValidated",
     "inputs": [
       {
         "name": "territoryId",

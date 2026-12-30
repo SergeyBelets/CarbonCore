@@ -60,6 +60,7 @@ export const fr: Dictionary = {
   "action.setRule": "Définir une règle de parrainage",
   "action.setStablecoin": "Accepter ou retirer un stablecoin",
   "action.setStandard": "Définir un standard",
+  "action.setTerritoryName": "Définir le nom du territoire",
   "action.setTreasury": "Définir la trésorerie",
   "action.settleShortfall": "Régler le déficit",
   "action.startVerification": "Commencer la vérification",

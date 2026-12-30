@@ -60,6 +60,7 @@ export const en: Dictionary = {
   "action.setRule": "Set sponsorship rule",
   "action.setStablecoin": "Accept or remove stablecoin",
   "action.setStandard": "Set standard",
+  "action.setTerritoryName": "Set territory name",
   "action.setTreasury": "Set treasury",
   "action.settleShortfall": "Settle shortfall",
   "action.startVerification": "Start verification",

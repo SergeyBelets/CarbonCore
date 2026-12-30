@@ -46,6 +46,8 @@ export const territory = onchainTable("territory", (t) => ({
   validUntil: t.bigint().notNull(),
   warningsReviewed: t.boolean().notNull(),
   issuedVintages: t.bigint().notNull(),
+  // Set by the VVB in IssuanceManager; null until then.
+  name: t.text(),
   createdAt: t.bigint().notNull(),
   updatedAt: t.bigint().notNull(),
 }), (table) => ({

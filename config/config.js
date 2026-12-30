@@ -15,7 +15,7 @@ export const config = {
     forwarderName: "CarbonCoreForwarder",
     participantNftName: "CarbonCore Participant",
     participantNftSymbol: "CCP",
-    tokenNamePrefix: "CarbonCore Territory ",
+    tokenNamePrefix: "CarbonCore",
     tokenSymbolPrefix: "CCT",
     // deploy-when-cheap.mjs: how often the base fee is checked, the tip offered, and the max fee
     // per gas allowed during the deploy as a multiple of the target price (room for base-fee rises).

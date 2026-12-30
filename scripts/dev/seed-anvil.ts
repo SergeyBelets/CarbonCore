@@ -134,6 +134,7 @@ const periodStart = ((await publicClient.readContract({ address: T, abi: abis.Te
 await testClient.increaseTime({ seconds: 86400 });
 await testClient.mine({ blocks: 1 });
 const vintageId = (await tx(acc.proponent, V, abis.VintageRegistryAbi, "submitReport", [territoryId, periodStart, h("results"), `${config.documents.publicBaseUrl}/${config.documents.publicPrefix}results.pdf`])) as bigint;
+await tx(acc.vvb, d.issuanceManager, abis.IssuanceManagerAbi, "setTerritoryName", [territoryId, "Example Area"]);
 await tx(acc.vvb, V, abis.VintageRegistryAbi, "startVerification", [vintageId]);
 await tx(acc.vvb, V, abis.VintageRegistryAbi, "authorize", [vintageId, 10000n, 1000, await now()]);
 const token = (await tx(acc.proponent, d.issuanceManager, abis.IssuanceManagerAbi, "issue", [vintageId])) as Address;

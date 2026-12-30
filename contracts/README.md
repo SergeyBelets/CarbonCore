@@ -76,14 +76,14 @@ Tests use only real contracts. The single test-only contract is `test/utils/Test
 
 Proprietary, see `/LICENSE`. SPDX identifier: `LicenseRef-CarbonCore-Proprietary`.
 
-## Replacing the VintageRegistry
+## Replacing VintageRegistry and IssuanceManager
 
-`script/deploy-vintage-registry.mjs` deploys a new `VintageRegistry` and registers it in the `AddressBook` of an existing deployment. The signer must be the Admin. It stops when the current registry already has vintages, because records are not migrated.
+`script/deploy-issuance-modules.mjs` deploys a new `VintageRegistry` and `IssuanceManager` (with the token name prefix from `config/config.js`) and registers them in the `AddressBook` of an existing deployment. The signer must be the Admin. It stops when the current registry already has vintages, because records are not migrated.
 
 ```
-node script/deploy-vintage-registry.mjs <network> -- <wallet options> --sender <admin>              # simulation
-node script/deploy-vintage-registry.mjs <network> -- <wallet options> --sender <admin> --broadcast  # sends 2 transactions
+node script/deploy-issuance-modules.mjs <network> -- <wallet options> --sender <admin>              # simulation
+node script/deploy-issuance-modules.mjs <network> -- <wallet options> --sender <admin> --broadcast  # sends 4 transactions
 node script/check-deployment.mjs <network>
 ```
 
-Commit the new address in `config/deployments.json`, then update the server (`deploy/ec2/README.md`, Update). The indexer, frontend and contract must be updated together: the ABI of the registry has changed.
+Commit the new addresses in `config/deployments.json`, then update the server (`deploy/ec2/README.md`, Update). The indexer, frontend and contract must be updated together: the ABIs have changed.

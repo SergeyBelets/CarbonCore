@@ -114,6 +114,8 @@ The buffer is released once the validity term under which the vintage was issued
 
 Implementation rules (IssuanceManager / VintageToken):
 - Issued amount = tonnes x 1e18. Buffer = ceil(tonnes x bufferBps / 10000) whole tonnes, locked at the address of the territory owner at issuance; the rest is minted unlocked to the same address.
+- Token name = prefix from config + territory name + vintage year, e.g. "CarbonCore Río Plátano 2026"; "2026/2027" when the period spans two calendar years. Symbol = prefix + territory id + "-V" + ordinal.
+- The territory name is set by the territory's accredited VVB (`setTerritoryName`) after validation and is required for issuance. It is unique (ASCII case ignored) and frozen by the first issuance. Allowed: 1 to 64 bytes, Latin letters with precomposed diacritics, digits, single spaces and . , ' ( ) -
 - Locked buffer cannot be transferred, retired or burned except by IssuanceManager.
 - Reversal waterfall (shortfall settlement and VVB reversal), over the territory's issued vintages with the affected vintage first: 1) locked buffers; 2) unlocked tokens of the current territory owner; 3) the owner's tokens in OTC escrow (orders force-cancelled). Tokens already sold to others are never burned. Anything not recovered is reported as `unrecovered` in the Reversal event.
 - Shortfall settlement is callable by anyone; VVB reversal by the territory's current accredited VVB.

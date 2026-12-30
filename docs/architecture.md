@@ -41,7 +41,7 @@ Status: agreed target specification, 2026-12-12.
 | `registry/` | `TerritoryRegistry` | Territory state machine; documents as events (type, hash, URI) plus a root hash in storage. |
 | `registry/` | `VintageRegistry` | Vintage state machine. |
 | `billing/` | `InvoiceManager` | Invoice state machine; stablecoins from ReferenceRegistry via SafeERC20; confirmed Admin invoice moves the territory to ONBOARDED. |
-| `issuance/` | `IssuanceManager` | Issuance checks, token deployment, mint net + buffer, reversal, buffer release. |
+| `issuance/` | `IssuanceManager` | Territory name (set by the VVB, used in the token name), issuance checks, token deployment, mint net + buffer, reversal, buffer release. |
 | `issuance/` | `VintageToken` | ERC-20 EIP-1167 clone per (territory, vintage). decimals 18. Immutable metadata: territoryId, period, standardId, methodology, Article 6 mode, LoA hash, CA flag. Locked buffer balance. Mint only by IssuanceManager; burn only by Retirement/reversal. EIP-2612 permit. |
 | `retirement/` | `RetirementRegistry` | Burn + record: beneficiary, purpose, amount, vintage, CA flag. Certificate generated off-chain from the event. |
 | `market/` | `OTCMarket` | Single contract: RFQ, Direct, Market/Instant; escrow; settlement in stablecoins or fiat with manual confirmation; forced cancel/burn of escrow on reversal. |

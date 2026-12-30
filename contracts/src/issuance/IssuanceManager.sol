@@ -13,6 +13,7 @@ import {IRoleRegistry} from "../interfaces/IRoleRegistry.sol";
 import {IOTCMarket} from "../interfaces/IOTCMarket.sol";
 import {ModuleKeys} from "../libraries/ModuleKeys.sol";
 import {Roles} from "../libraries/Roles.sol";
+import {VintagePeriod} from "../libraries/VintagePeriod.sol";
 
 /// @title IssuanceManager
 /// @notice Issues vintage tokens, settles ex-post shortfalls, executes VVB reversals and releases buffers.
@@ -26,6 +27,7 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
 
     uint256 public constant TONNE = 1e18;
     uint256 public constant BPS = 10_000;
+    uint256 public constant MAX_TERRITORY_NAME_BYTES = 64;
 
     /// @custom:storage-location erc7201:carboncore.storage.IssuanceManager
     struct IssuanceManagerStorage {
@@ -35,6 +37,8 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
         mapping(uint256 vintageId => uint64 validUntil) validUntilAtIssue;
         string tokenNamePrefix;
         string tokenSymbolPrefix;
+        mapping(uint256 territoryId => string name) territoryNames;
+        mapping(bytes32 nameKey => uint256 territoryId) territoryOfName;
     }
 
     // keccak256(abi.encode(uint256(keccak256("carboncore.storage.IssuanceManager")) - 1)) & ~bytes32(uint256(0xff))
@@ -49,7 +53,7 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
         uint256 remaining;
     }
 
-    /// @param tokenNamePrefix_ e.g. "CarbonCore Territory " (from config); name = prefix + territory + " Vintage " + n.
+    /// @param tokenNamePrefix_ e.g. "CarbonCore" (from config); name = prefix + " " + territory name + " " + year.
     /// @param tokenSymbolPrefix_ e.g. "CCT" (from config); symbol = prefix + territory + "-V" + n.
     constructor(
         IAddressBook addressBook_,
@@ -62,6 +66,28 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
         IssuanceManagerStorage storage $ = _storage();
         $.tokenNamePrefix = tokenNamePrefix_;
         $.tokenSymbolPrefix = tokenSymbolPrefix_;
+    }
+
+    // ------------------------------------------------------------------
+    // Territory name
+    // ------------------------------------------------------------------
+
+    /// @inheritdoc IIssuanceManager
+    function setTerritoryName(uint256 territoryId, string calldata name) external {
+        ITerritoryRegistry.Territory memory t = _territoryRegistry().getTerritory(territoryId);
+        _requireTerritoryVvb(territoryId, t);
+        if (!t.standardPinned) revert TerritoryNotValidated(territoryId);
+        IssuanceManagerStorage storage $ = _storage();
+        if ($.issued[territoryId].length != 0) revert TerritoryNameFrozen(territoryId);
+
+        bytes32 key = _nameKey(bytes(name));
+        uint256 holder = $.territoryOfName[key];
+        if (holder != 0 && holder != territoryId) revert TerritoryNameTaken(holder);
+        bytes memory previous = bytes($.territoryNames[territoryId]);
+        if (previous.length != 0) delete $.territoryOfName[_nameKey(previous)];
+        $.territoryOfName[key] = territoryId;
+        $.territoryNames[territoryId] = name;
+        emit TerritoryNameSet(territoryId, t.vvbTokenId, name);
     }
 
     // ------------------------------------------------------------------
@@ -152,6 +178,11 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
     // ------------------------------------------------------------------
     // Views
     // ------------------------------------------------------------------
+
+    /// @inheritdoc IIssuanceManager
+    function territoryNameOf(uint256 territoryId) external view returns (string memory) {
+        return _storage().territoryNames[territoryId];
+    }
 
     /// @inheritdoc IIssuanceManager
     function tokenOf(uint256 vintageId) external view returns (address) {
@@ -270,14 +301,62 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
         });
     }
 
-    /// @dev n = ordinal of the vintage among the territory's issued vintages.
     function _name(IVintageRegistry.Vintage memory v) private view returns (string memory) {
         IssuanceManagerStorage storage $ = _storage();
-        return string.concat(
-            $.tokenNamePrefix, v.territoryId.toString(), " Vintage ", $.issued[v.territoryId].length.toString()
-        );
+        string memory territoryName = $.territoryNames[v.territoryId];
+        if (bytes(territoryName).length == 0) revert TerritoryNameNotSet(v.territoryId);
+        return string.concat($.tokenNamePrefix, " ", territoryName, " ", _vintageLabel(v.periodStart, v.periodEnd));
     }
 
+    /// @dev periodEnd is exclusive: calendar 2026 -> "2026", 1 July 2026 - 1 July 2027 -> "2026/2027".
+    function _vintageLabel(uint64 periodStart, uint64 periodEnd) private pure returns (string memory) {
+        (uint256 first,,) = VintagePeriod.civilFromDays(periodStart / VintagePeriod.DAY);
+        (uint256 last,,) = VintagePeriod.civilFromDays((periodEnd - 1) / VintagePeriod.DAY);
+        return first == last ? first.toString() : string.concat(first.toString(), "/", last.toString());
+    }
+
+    /// @dev Validates the name and returns the uniqueness key (ASCII letters lower-cased).
+    ///      The alphabet excludes other scripts, invisible and combining characters, so that two names
+    ///      that look the same cannot be registered.
+    function _nameKey(bytes memory name) private pure returns (bytes32) {
+        uint256 length = name.length;
+        if (length == 0 || length > MAX_TERRITORY_NAME_BYTES) revert InvalidTerritoryName();
+        bytes memory folded = new bytes(length);
+        bool afterSpace = true; // no leading space
+        for (uint256 i; i < length; ++i) {
+            bytes1 c = name[i];
+            if (c == " ") {
+                if (afterSpace) revert InvalidTerritoryName();
+                afterSpace = true;
+                folded[i] = c;
+                continue;
+            }
+            afterSpace = false;
+            if (c >= 0xC3 && c <= 0xC5) {
+                // two-byte UTF-8: U+00C0-U+017F without the signs U+00D7 and U+00F7
+                if (i + 1 == length) revert InvalidTerritoryName();
+                bytes1 next = name[i + 1];
+                if (next < 0x80 || next > 0xBF || (c == 0xC3 && (next == 0x97 || next == 0xB7))) {
+                    revert InvalidTerritoryName();
+                }
+                folded[i] = c;
+                folded[++i] = next;
+            } else if (c >= "A" && c <= "Z") {
+                folded[i] = bytes1(uint8(c) + 32);
+            } else if (
+                (c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c == "." || c == "," || c == "'" || c == "("
+                    || c == ")" || c == "-"
+            ) {
+                folded[i] = c;
+            } else {
+                revert InvalidTerritoryName();
+            }
+        }
+        if (afterSpace) revert InvalidTerritoryName(); // no trailing space
+        return keccak256(folded);
+    }
+
+    /// @dev n = ordinal of the vintage among the territory's issued vintages.
     function _symbol(IVintageRegistry.Vintage memory v) private view returns (string memory) {
         IssuanceManagerStorage storage $ = _storage();
         return

@@ -33,7 +33,7 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
     }
 
     /// @dev Validated territory with a 3-year term starting now.
-    function _validatedFor(ITerritoryRegistry.Article6Mode mode) internal returns (uint256 id) {
+    function _validatedFor(ITerritoryRegistry.Article6Mode mode) internal virtual returns (uint256 id) {
         id = _toUnderValidation();
         vm.prank(vvb);
         registry.validate(id, METHOD_S1, mode, uint64(block.timestamp) + TERM, true, HASH);
