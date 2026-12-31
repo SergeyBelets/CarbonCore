@@ -24,6 +24,7 @@ contract DeployTest is Test {
     function setUp() public {
         script = new Deploy();
         p = Deploy.Params({
+            localFixture: true,
             adminSafe: safe,
             forwarderName: "CarbonCoreForwarder",
             participantNftName: "CarbonCore Participant",

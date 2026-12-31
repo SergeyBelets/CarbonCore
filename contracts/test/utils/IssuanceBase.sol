@@ -20,6 +20,10 @@ abstract contract IssuanceBase is VintageRegistryBase {
     IssuanceManager internal issuance;
     address internal buyer = makeAddr("buyer");
 
+    function _stubIssuance() internal pure override returns (bool) {
+        return false;
+    }
+
     function setUp() public virtual override {
         super.setUp();
         tokenImpl = new VintageToken(IAddressBook(address(book)), address(forwarder));

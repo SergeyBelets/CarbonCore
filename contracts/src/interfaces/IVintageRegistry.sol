@@ -31,6 +31,22 @@ interface IVintageRegistry {
 
     /// @dev standardId, methodologyId and article6Mode are snapshotted from the territory at authorization.
     ///      New fields go to the end only: a deployed IssuanceManager decodes the leading fields.
+    enum DecisionKind {
+        NONE,
+        ISSUANCE,
+        MONITORING,
+        CORRECTION
+    }
+
+    /// @dev The current VVB decision, separate from pending reports and the issuance metadata.
+    struct CoverageDecision {
+        uint256 revision;
+        uint256 blockNumber;
+        uint256 vvbTokenId;
+        bytes32 basisHash;
+        DecisionKind kind;
+    }
+
     struct Vintage {
         uint256 territoryId;
         uint64 periodStart;
@@ -183,6 +199,9 @@ interface IVintageRegistry {
 
     // --- views ---
     function getVintage(uint256 vintageId) external view returns (Vintage memory);
+
+    /// @notice Latest applied volume decision. No revision exists before issuance.
+    function coverageDecision(uint256 vintageId) external view returns (CoverageDecision memory);
 
     function statusOf(uint256 vintageId) external view returns (VintageStatus);
 

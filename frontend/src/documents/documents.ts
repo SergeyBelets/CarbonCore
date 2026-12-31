@@ -4,6 +4,8 @@
 import { getAccount, signMessage } from "@wagmi/core";
 import { bytesToHex, getAddress, type Hex } from "viem";
 import { kycDownloadMessage, uploadMessage, type DocumentKind, type KycDownloadResponseBody, type UploadResponseBody } from "../../../shared/documents.ts";
+import { checkedFetch, checkedJson } from "../data/http.ts";
+import { t } from "../i18n/i18n.ts";
 import { publicClient } from "../contracts/contracts.ts";
 import { backendUrl, config, network } from "../env.ts";
 import { wagmiConfig } from "../wallet/wallet.ts";
@@ -17,10 +19,8 @@ async function chainTime(): Promise<number> {
 }
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${backendUrl}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const json = (await res.json()) as T & { error?: string; message?: string };
-  if (!res.ok) throw new Error(`${json.error}: ${json.message}`);
-  return json;
+  const res = await checkedFetch(`${backendUrl}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return checkedJson<T>(res);
 }
 
 export interface UploadedDocument {
@@ -38,27 +38,25 @@ export function contentTypeOf(file: File): string {
 
 export async function uploadDocument(file: File, kind: DocumentKind): Promise<UploadedDocument> {
   const address = getAccount(wagmiConfig).address;
-  if (!address) throw new Error("Wallet is not connected");
+  if (!address) throw new Error(t("error.noWallet"));
   const signer = getAddress(address);
   const hash = await sha256(file);
   const unsigned = { kind, sha256: hash, size: file.size, contentType: contentTypeOf(file), signer, issuedAt: await chainTime() };
   const signature = await signMessage(wagmiConfig, { message: uploadMessage(unsigned, network.chainId) });
   const link = await postJson<UploadResponseBody>("/documents/upload-url", { ...unsigned, signature });
-  const put = await fetch(link.uploadUrl, { method: "PUT", headers: link.headers, body: file });
-  if (!put.ok) throw new Error(`Upload failed with HTTP ${put.status}`);
+  await checkedFetch(link.uploadUrl, { method: "PUT", headers: link.headers, body: file }, 120_000);
   return { sha256: hash, uri: link.uri };
 }
 
 /// Downloads a document and checks it against the on-chain hash.
 export async function verifyDocument(uri: string, expected: Hex): Promise<boolean> {
-  const res = await fetch(uri);
-  if (!res.ok) throw new Error(`Download failed with HTTP ${res.status}`);
+  const res = await checkedFetch(uri, {}, 120_000);
   return (await sha256(await res.blob())) === expected.toLowerCase();
 }
 
 export async function kycDownloadUrl(tokenId: bigint, hash: Hex): Promise<string> {
   const address = getAccount(wagmiConfig).address;
-  if (!address) throw new Error("Wallet is not connected");
+  if (!address) throw new Error(t("error.noWallet"));
   const unsigned = { sha256: hash.toLowerCase() as Hex, tokenId: tokenId.toString(), signer: getAddress(address), issuedAt: await chainTime() };
   const signature = await signMessage(wagmiConfig, { message: kycDownloadMessage(unsigned, network.chainId) });
   return (await postJson<KycDownloadResponseBody>("/documents/kyc-download-url", { ...unsigned, signature })).downloadUrl;

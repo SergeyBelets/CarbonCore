@@ -10,8 +10,7 @@ import {IssuanceManager} from "../src/issuance/IssuanceManager.sol";
 import {VintageRegistry} from "../src/registry/VintageRegistry.sol";
 
 /// @title DeployIssuanceModules
-/// @notice Replaces VintageRegistry and IssuanceManager of an existing deployment. Only for a registry without
-///         vintages: records are not migrated, so the script reverts when the current one has any.
+/// @notice Replaces both issuance modules on compatible deployments with no vintage, name or credit history.
 /// @dev    Must be sent by the Admin (AddressBook owner). Parameters come from environment variables
 ///         set by `deploy-issuance-modules.mjs`; missing variables revert.
 contract DeployIssuanceModules is Script {
@@ -21,6 +20,12 @@ contract DeployIssuanceModules is Script {
     function run() external {
         AddressBook book = AddressBook(vm.envAddress("CARBONCORE_ADDRESS_BOOK"));
         address forwarder = vm.envAddress("CARBONCORE_FORWARDER");
+        require(block.chainid == vm.envUint("CARBONCORE_EXPECTED_CHAIN"), "wrong chain");
+        require(
+            book.getModule(ModuleKeys.VINTAGE_REGISTRY) == vm.envAddress("CARBONCORE_EXPECTED_REGISTRY")
+                && book.getModule(ModuleKeys.ISSUANCE_MANAGER) == vm.envAddress("CARBONCORE_EXPECTED_MANAGER"),
+            "unexpected issuance pair"
+        );
         vm.startBroadcast();
         (, address sender,) = vm.readCallers();
         (address registry, address manager) = replace(
@@ -47,13 +52,14 @@ contract DeployIssuanceModules is Script {
         string memory tokenSymbolPrefix
     ) public returns (address registry, address manager) {
         if (sender != book.owner()) revert NotAdmin(sender, book.owner());
-        uint256 count = IVintageRegistry(book.getModule(ModuleKeys.VINTAGE_REGISTRY)).vintageCount();
+        address currentRegistry = book.getModule(ModuleKeys.VINTAGE_REGISTRY);
+        address currentManager = book.getModule(ModuleKeys.ISSUANCE_MANAGER);
+        uint256 count = IVintageRegistry(currentRegistry).vintageCount();
         if (count != 0) revert VintagesExist(count);
         IAddressBook b = IAddressBook(address(book));
-        address tokenImplementation = IssuanceManager(book.getModule(ModuleKeys.ISSUANCE_MANAGER)).tokenImplementation();
+        address tokenImplementation = IssuanceManager(currentManager).tokenImplementation();
         registry = address(new VintageRegistry(b, forwarder));
         manager = address(new IssuanceManager(b, forwarder, tokenImplementation, tokenNamePrefix, tokenSymbolPrefix));
-        book.setModule(ModuleKeys.VINTAGE_REGISTRY, registry);
-        book.setModule(ModuleKeys.ISSUANCE_MANAGER, manager);
+        book.replaceIssuanceModules(currentRegistry, currentManager, registry, manager);
     }
 }

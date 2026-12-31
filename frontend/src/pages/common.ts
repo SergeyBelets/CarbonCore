@@ -1,8 +1,8 @@
 // Shared page pieces: guards for wallet / network / profile / role, sections, async loading.
 
 import { keccak256, stringToHex, type Abi, type Address } from "viem";
-import { contracts } from "../contracts/contracts.ts";
-import { gql, type Page } from "../data/indexer.ts";
+import { contracts, publicClient } from "../contracts/contracts.ts";
+import { type Page } from "../data/indexer.ts";
 import { config } from "../env.ts";
 import { t } from "../i18n/i18n.ts";
 import { getState } from "../state/store.ts";
@@ -53,8 +53,7 @@ export function requireWallet(root: HTMLElement, needProfile: boolean): boolean 
 export async function profileHasRole(role: keyof typeof roleIds): Promise<boolean> {
   const profile = getState().activeProfile;
   if (profile === null) return false;
-  const data = await gql<{ role: { status: number } | null }>(`query($id: String!) { role(id: $id) { status } }`, { id: `${profile}:${roleIds[role]}` });
-  return data.role?.status === 2;
+  return publicClient.readContract({ ...contracts.roleRegistry, functionName: "hasRole", args: [profile, roleIds[role]] });
 }
 
 export function roleNotice(roleKey: string): HTMLElement {

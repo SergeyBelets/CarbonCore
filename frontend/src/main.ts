@@ -10,6 +10,7 @@ import { clear, h, shortHex } from "./ui/dom.ts";
 import { disconnect, isRightChain, openConnect, switchToConfiguredChain, watchWallet } from "./wallet/wallet.ts";
 import type { PageRender } from "./pages/common.ts";
 import { certificatePage, explorer, home, territoryPage, vintagePage } from "./pages/explorer.ts";
+import { resultPage, operationPage } from "./pages/result.ts";
 import { loadProfiles, profilePage } from "./pages/profile.ts";
 import { adminPage, expertPage, proponentPage, vvbPage } from "./pages/roles.ts";
 import { otcPage, retirePage } from "./pages/market.ts";
@@ -22,6 +23,8 @@ const routes: Record<string, PageRender> = {
   territory: territoryPage,
   vintage: vintagePage,
   certificate: certificatePage,
+  result: resultPage,
+  operation: operationPage,
   profile: profilePage,
   proponent: proponentPage,
   vvb: vvbPage,

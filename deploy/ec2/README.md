@@ -1,5 +1,8 @@
 # deploy/ec2
 
+> The follow-up build uses a controlled AddressBook, new ABIs, a locked initial deployment and an operator-approved release. See the [current operating guide](../../docs/remediation/README.md) before applying the older instructions below. Existing network manifests are historical.
+
+
 One EC2 server runs every network listed in `config.hosting.networks`:
 
 - **web**: Caddy. It handles TLS (Let's Encrypt), serves the frontend build of each network on its `appUrl` host and reverse-proxies the services and the public documents.

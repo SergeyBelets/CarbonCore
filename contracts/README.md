@@ -1,5 +1,8 @@
 # contracts
 
+> The follow-up build uses a controlled AddressBook, new ABIs, a locked initial deployment and an operator-approved release. See the [current operating guide](../docs/remediation/README.md) before applying the older instructions below. Existing network manifests are historical.
+
+
 Solidity sources, tests and deploy scripts (Foundry). Target network: Ethereum Mainnet.
 
 - `src/access` — ParticipantNFT (transferable ERC-721 identity, not soulbound; any number of profiles per address; actions are performed on behalf of a selected tokenId; no PII on-chain), RoleRegistry
@@ -70,7 +73,7 @@ node script/check-deployment.mjs mainnet
 | `script/Deploy.s.sol` | implemented, tested (`test/deploy`, anvil) |
 | End-to-end lifecycle | `test/integration/FullLifecycle.t.sol` |
 
-Tests use only real contracts. The single test-only contract is `test/utils/TestStablecoin.sol`, a local ERC-20 in place of a mainnet stablecoin; it is never deployed.
+Tests use only real contracts. The local ERC-20 fixture in `test/utils/TestStablecoin.sol` is used on disposable test chains only.
 
 ## License
 
@@ -78,12 +81,12 @@ Proprietary, see `/LICENSE`. SPDX identifier: `LicenseRef-CarbonCore-Proprietary
 
 ## Replacing VintageRegistry and IssuanceManager
 
-`script/deploy-issuance-modules.mjs` deploys a new `VintageRegistry` and `IssuanceManager` (with the token name prefix from `config/config.js`) and registers them in the `AddressBook` of an existing deployment. The signer must be the Admin. It stops when the current registry already has vintages, because records are not migrated.
+`script/deploy-issuance-modules.mjs` deploys a new `VintageRegistry` and `IssuanceManager` (with the token name prefix from `config/config.js`) and registers them as a pair on a compatible fresh deployment. The signer must be the Admin. Any vintage, crediting-start decision or territory name keeps the existing pair in place. The original PR #4 and #5 AddressBooks cannot run this procedure. See [the release checklist](../docs/pr5-fixes.md).
 
 ```
 node script/deploy-issuance-modules.mjs <network> -- <wallet options> --sender <admin>              # simulation
-node script/deploy-issuance-modules.mjs <network> -- <wallet options> --sender <admin> --broadcast  # sends 4 transactions
+node script/deploy-issuance-modules.mjs <network> -- <wallet options> --sender <admin> --broadcast  # two deployments and one atomic switch
 node script/check-deployment.mjs <network>
 ```
 
-Commit the new addresses in `config/deployments.json`, then update the server (`deploy/ec2/README.md`, Update). The indexer, frontend and contract must be updated together: the ABIs have changed.
+The script verifies the chain, the manifest and active modules before preparing the change and again before recording the new pair. Reconcile addresses and policy targets, replay the index, verify the release and publish matching ABI, config, backend, relayer and frontend together. No previous token or receipt is migrated by this script.

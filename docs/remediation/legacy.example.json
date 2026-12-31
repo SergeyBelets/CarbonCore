@@ -1,0 +1,23 @@
+[
+  {
+    "event_ref": null,
+    "source_ref": null,
+    "object_ref": null,
+    "kind": null,
+    "line_ref": null,
+    "part_ref": null,
+    "profile_ref": null,
+    "route": null,
+    "external_ref": null,
+    "quota_block": null,
+    "action_block": null,
+    "final_block": null,
+    "finality_state": "UNKNOWN",
+    "quota_units": null,
+    "action_state": "UNKNOWN",
+    "late_checked": false,
+    "prior_credit": null,
+    "decision_ref": null,
+    "reviewers": []
+  }
+]

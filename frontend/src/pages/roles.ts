@@ -145,6 +145,12 @@ export const vvbPage: PageRender = async (root) => {
         act("vintageRegistry", "correctVolume", "action.correctVolume", { reasonHash: doc }, { onDone: reload }),
         act("issuanceManager", "reverse", "action.reverse", { reasonHash: doc }, { onDone: reload }),
       )),
+    section("vvb.beneficiary",
+      h("p", { class: "muted" }, t("vvb.nameHelp")),
+      actions(
+        act("retirementRegistry", "reviewBeneficiary", "action.reviewBeneficiary", {}, { onDone: reload }),
+        act("retirementRegistry", "disputeBeneficiary", "action.disputeBeneficiary", {}, { onDone: reload }),
+      )),
   );
 };
 

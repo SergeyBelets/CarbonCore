@@ -1,8 +1,11 @@
 # indexer
 
+> The follow-up build uses a controlled AddressBook, new ABIs, a locked initial deployment and an operator-approved release. See the [current operating guide](../docs/remediation/README.md) before applying the older instructions below. Existing network manifests are historical.
+
+
 Ponder indexer of the CarbonCore registry. Serves a read-only GraphQL API used by the frontend for every list (territories, vintages, invoices, orders, retirements, profiles, roles, reference data, activity history). No ID enumeration loops anywhere.
 
-Every entity is re-read from its contract (at the event block) after each event that touches it, so rows always equal on-chain state. Vintage tokens are discovered from `IssuanceManager.VintageIssued` (factory pattern); balances are tracked per holder.
+The API reflects the last indexed block. The application reads current balances and coverage from a pinned network block and labels lag. Rebuild the schema for this release. The deployment start block must include the first AddressBook registrations. Replay every ModuleSet in log order, reference data changes, issued token events, transfers, burns and retirements. The block clock applies territory expiration strictly after validUntil. Keep beneficiary reviews separate from original retirements and check both with a clean replay before admitting writes.
 
 ## Run
 

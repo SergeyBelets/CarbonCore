@@ -21,6 +21,10 @@ abstract contract MarketBase is IssuanceBase {
     address internal buyer2 = makeAddr("buyer2");
     uint256 internal buyer2Token;
 
+    function _stubRetirement() internal pure override returns (bool) {
+        return false;
+    }
+
     function setUp() public virtual override {
         super.setUp();
         retirements = new RetirementRegistry(IAddressBook(address(book)), address(forwarder));

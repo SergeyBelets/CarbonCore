@@ -566,6 +566,36 @@ contract VintageRegistryTest is VintageRegistryBase {
         assertEq(uint256(_vStatus(vintageId)), uint256(IVintageRegistry.VintageStatus.MONITORING_SUBMITTED));
     }
 
+    function test_pendingReportCannotReplaceAppliedDecision() public {
+        uint256 id = _vintageTo(IVintageRegistry.VintageStatus.MONITORING_SUBMITTED, NONE);
+        IVintageRegistry.CoverageDecision memory initial = vintages.coverageDecision(id);
+        assertEq(initial.revision, 1);
+        assertEq(uint8(initial.kind), uint8(IVintageRegistry.DecisionKind.ISSUANCE));
+        assertEq(initial.basisHash, vintages.getVintage(id).reportHash);
+        vm.prank(vvb);
+        vintages.requestMonitoringRevision(id, HASH);
+        bytes32 updated = keccak256("updated monitoring report");
+        vm.prank(proponent);
+        vintages.submitMonitoringReport(id, updated, URI);
+        assertEq(keccak256(abi.encode(vintages.coverageDecision(id))), keccak256(abi.encode(initial)));
+        vm.roll(block.number + 1);
+        bytes32 reason = keccak256("separate reason");
+        vm.prank(vvb);
+        vintages.correctVolume(id, TONNES + 1, reason);
+        IVintageRegistry.CoverageDecision memory correction = vintages.coverageDecision(id);
+        assertEq(correction.revision, 2);
+        assertEq(correction.blockNumber, block.number);
+        assertEq(uint8(correction.kind), uint8(IVintageRegistry.DecisionKind.CORRECTION));
+        assertEq(correction.basisHash, reason);
+        assertEq(vintages.getVintage(id).monitoringReportHash, updated);
+        vm.prank(vvb);
+        vintages.verifyMonitoring(id, TONNES);
+        IVintageRegistry.CoverageDecision memory finalRecord = vintages.coverageDecision(id);
+        assertEq(finalRecord.revision, 3);
+        assertEq(uint8(finalRecord.kind), uint8(IVintageRegistry.DecisionKind.MONITORING));
+        assertEq(finalRecord.basisHash, updated);
+    }
+
     function test_monitoring_byReplacementVvb() public {
         uint256 vintageId = _vintageTo(IVintageRegistry.VintageStatus.MONITORING_SUBMITTED, NONE);
         uint256 id = vintages.getVintage(vintageId).territoryId;
@@ -578,6 +608,8 @@ contract VintageRegistryTest is VintageRegistryBase {
         vm.prank(vvb2);
         vintages.verifyMonitoring(vintageId, TONNES);
         assertTrue(vintages.isRetirable(vintageId));
+        assertEq(vintages.getVintage(vintageId).vvbTokenId, vvbToken);
+        assertEq(vintages.coverageDecision(vintageId).vvbTokenId, vvb2Token);
     }
 
     // ------------------------------------------------------------------

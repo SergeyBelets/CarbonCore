@@ -1,8 +1,10 @@
-// HTTP front of the relayer. POST /relay with a RelayRequestBody, GET /health.
+// Sponsored execution, read-only result lookup, liveness and readiness.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { RelayErrorBody } from "../../shared/metatx.ts";
-import { RelayError, relay, type RelayContext } from "./relay.ts";
+import { inLane } from "./rpc.ts";
+import { confirmedOperation, confirmedResult, type RelayErrorBody } from "../../shared/metatx.ts";
+import type { Hex } from "viem";
+import { RelayError, checkHealth, relay, type RelayContext } from "./relay.ts";
 
 export interface ServerOptions {
   allowedOrigins: string[];
@@ -11,6 +13,8 @@ export interface ServerOptions {
 
 function send(res: ServerResponse, status: number, body: unknown, origin: string | null): void {
   const headers: Record<string, string> = { "content-type": "application/json" };
+  headers["cache-control"] = "no-store";
+  if (status === 429 || status === 503) headers["retry-after"] = "2";
   if (origin) {
     headers["access-control-allow-origin"] = origin;
     headers["vary"] = "Origin";
@@ -65,9 +69,42 @@ export function createRelayServer(ctx: RelayContext, options: ServerOptions): Se
       return;
     }
 
-    if (req.method === "GET" && req.url === "/health") {
-      send(res, 200, { relayer: ctx.walletClient.account.address, chainId: ctx.publicClient.chain.id }, origin);
-      return;
+    if (req.method === "GET") {
+      if (req.url === "/live") {
+        send(res, 200, { live: true }, origin);
+        return;
+      }
+      if (req.url === "/health" || req.url === "/ready") {
+        try {
+          await inLane("read", () => checkHealth(ctx, true));
+          send(res, 200, { relayer: ctx.walletClient.account.address, chainId: ctx.publicClient.chain.id }, origin);
+        } catch (error) {
+          const reason = error instanceof RelayError ? error.details.reason : "RPC";
+          send(res, 503, { error: "NOT_READY", reason, message: "Relayer unavailable" }, origin);
+        }
+        return;
+      }
+      const key = /^\/operation\/(0x[0-9a-fA-F]{64})$/.exec(req.url ?? "")?.[1] as Hex | undefined;
+      if (key) {
+        try {
+          const result = await inLane("read", () => confirmedOperation(ctx.publicClient, ctx.deployment.addressBook, key));
+          if (result) send(res, 200, result, origin);
+          else send(res, 202, { key, status: "UNKNOWN" }, origin);
+        } catch { fail(res, 503, "RPC_UNAVAILABLE", "Result is not available", origin); }
+        return;
+      }
+      const match = /^\/result\/(0x[0-9a-fA-F]{64})$/.exec(req.url ?? "");
+      if (match) {
+        const requestId = match[1] as Hex;
+        try {
+          const result = await inLane("read", () => confirmedResult(ctx.publicClient, ctx.deployment.sponsorshipPolicy, requestId));
+          if (result) send(res, 200, result, origin);
+          else send(res, 202, { requestId, status: "UNKNOWN" }, origin);
+        } catch {
+          fail(res, 503, "RPC_UNAVAILABLE", "Result is not available", origin);
+        }
+        return;
+      }
     }
 
     if (req.method !== "POST" || req.url !== "/relay") {
@@ -83,16 +120,15 @@ export function createRelayServer(ctx: RelayContext, options: ServerOptions): Se
       } catch {
         throw new RelayError(400, "INVALID_JSON", "Body is not valid JSON");
       }
-      const result = await relay(ctx, body);
+      const result = await inLane("start", () => relay(ctx, body));
       send(res, 200, result, origin);
     } catch (error) {
       if (error instanceof RelayError) {
         if (error.status === 413) res.shouldKeepAlive = false;
-        fail(res, error.status, error.code, error.message, origin);
+        send(res, error.status, { error: error.code, message: error.message, ...error.details }, origin);
         return;
       }
-      console.error(error);
-      fail(res, 500, "INTERNAL", error instanceof Error ? error.message : String(error), origin);
+      fail(res, 500, "INTERNAL", "Relay unavailable", origin);
     }
   });
 }

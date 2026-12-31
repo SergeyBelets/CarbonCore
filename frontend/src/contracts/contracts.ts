@@ -2,10 +2,12 @@
 
 import { createPublicClient, http, type Abi, type Address } from "viem";
 import * as abis from "../../../abi/index.ts";
-import { deployment, rpcUrl } from "../env.ts";
+import { config, deployment, rpcUrl } from "../env.ts";
 import { chain } from "../wallet/wallet.ts";
 
-export const publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
+export const publicClient = createPublicClient({
+  chain, transport: http(rpcUrl, { batch: { batchSize: config.backend.rpcMaxBatch }, timeout: 8000, retryCount: 0 }),
+});
 
 /// All custom errors of the platform, appended to every ABI so nested reverts decode by name.
 export const errorAbi = Object.values(abis)

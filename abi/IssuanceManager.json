@@ -84,6 +84,19 @@
   },
   {
     "type": "function",
+    "name": "hasHistory",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "isTrustedForwarder",
     "inputs": [
       {
@@ -627,6 +640,11 @@
         "internalType": "uint256"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "ReleasePaused",
+    "inputs": []
   },
   {
     "type": "error",

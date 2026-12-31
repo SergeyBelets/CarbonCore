@@ -2,7 +2,7 @@
 
 Blockchain registry for carbon credit creation, verification, issuance, trading and retirement on Ethereum Mainnet.
 
-This `master` branch is a clean rewrite. The previous code base is archived in branch `main`.
+This local candidate applies seven follow-up controls to the PR #5 build over PR #4. It requires a fresh deployment with writes locked by default. Existing public addresses in the configuration are historical. See [the operating guide and approval requirements](docs/remediation/README.md) before any deployment. The older [PR #5 notes](docs/pr5-fixes.md) describe the baseline only.
 
 | Path | Purpose |
 |---|---|
@@ -18,7 +18,7 @@ This `master` branch is a clean rewrite. The previous code base is archived in b
 | `docs/` | documentation |
 | `.github/workflows/` | CI |
 
-JavaScript packages are npm workspaces: run `npm install` in the repository root.
+Run `npm run verify` from the repository root with Node 24, Foundry, solc 0.8.33, Chrome and the pinned Solidity dependencies. A fresh copy installs the JavaScript workspaces from the lockfile.
 
 Development rules: no browser storage in our code (wallet session excepted), no hardcoding outside config, no mocks, no fallbacks.
 

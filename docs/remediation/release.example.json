@@ -1,0 +1,28 @@
+{
+  "mode": "launch",
+  "chainId": null,
+  "book": null,
+  "height": null,
+  "blockHash": null,
+  "epoch": null,
+  "registrar": null,
+  "approver": null,
+  "creations": {
+    "ERC2771Forwarder": null,
+    "AddressBook": null,
+    "ParticipantNFT": null,
+    "RoleRegistry": null,
+    "ReferenceRegistry": null,
+    "StandardsRegistry": null,
+    "TerritoryRegistry": null,
+    "VintageRegistry": null,
+    "InvoiceManager": null,
+    "VintageToken": null,
+    "IssuanceManager": null,
+    "RetirementRegistry": null,
+    "OTCMarket": null,
+    "SponsorshipPolicy": null
+  },
+  "storeCreation": null,
+  "deployers": {}
+}

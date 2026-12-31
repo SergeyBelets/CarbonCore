@@ -66,6 +66,14 @@ export declare const config: {
     maxBodyBytes: number;
     minDeadlineSeconds: number;
     maxCallGas: number;
+    capacity: number;
+    queueWaitMs: number;
+    rpcTimeoutMs: number;
+    receiptWaitMs: number;
+    receiptLocal: { firstMs: number; intervalMs: number };
+    receiptNetwork: { firstMs: number; intervalMs: number };
+    maxBlockAgeSeconds: number;
+    gasReserve: number;
   };
   backend: {
     portEnv: string;

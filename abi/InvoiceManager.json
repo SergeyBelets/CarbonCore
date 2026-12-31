@@ -652,6 +652,11 @@
   },
   {
     "type": "error",
+    "name": "ReleasePaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "SafeERC20FailedOperation",
     "inputs": [
       {

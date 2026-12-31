@@ -995,6 +995,11 @@
   },
   {
     "type": "error",
+    "name": "ReleasePaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "UnauthorizedModule",
     "inputs": [
       {

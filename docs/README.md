@@ -4,4 +4,4 @@
 - [state-machine.md](state-machine.md)
 - [roles.md](roles.md)
 - [wallets.md](wallets.md)
-- deploy.md (planned)
+- [Release and verification checklist](pr5-fixes.md)
