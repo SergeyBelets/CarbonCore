@@ -36,42 +36,50 @@ Overlap and legacy-duplicate warnings are off-chain and non-blocking; the VVB re
 
 ## 2. Vintage (`VintageRegistry`)
 
-Vintages are issued **ex-ante** (before the period starts) and checked **ex-post** (after it ends). Decisions 2026-12-12.
+Only **verified actual results** are issued (decision 2026-12-30, replaces ex-ante issuance of 2026-12-12). The VVB confirms the tonnes achieved from the period start up to `verifiedThrough`, a moment that has already passed. Issuance is possible during the period or after it. A forecast, or the validation of the territory alone, gives no right to issue.
 
-### Ex-ante: forecast and issuance
+### Verification and issuance
 
 | From → To | Actor | Condition |
 |---|---|---|
-| — → REPORT_SUBMITTED | Proponent | forecast report; territory VALIDATED; period inside [validFrom, validUntil]; period not started; submitted no earlier than `issuanceLeadTime` (Admin, ReferenceRegistry) before its start; no overlap with other vintages |
+| — → REPORT_SUBMITTED | Proponent | report on actual results; territory VALIDATED; period has started and lies inside [creditingStart, validUntil]; no overlap with other vintages |
 | REPORT_SUBMITTED → UNDER_VERIFICATION | territory VVB | |
 | UNDER_VERIFICATION ⇄ REVISION | VVB / Proponent | |
 | UNDER_VERIFICATION → REJECTED | VVB | |
 | REJECTED → REPORT_SUBMITTED | Proponent | resubmission under the same vintage id |
-| UNDER_VERIFICATION → AUTHORIZED | VVB | forecast volume tCO2e, buffer % |
+| UNDER_VERIFICATION → AUTHORIZED | VVB | actual volume tCO2e, buffer %, periodStart < verifiedThrough ≤ min(now, periodEnd) |
 | AUTHORIZED → ART6_ATTESTED | Admin | only for 6.2 / 6.4 |
-| AUTHORIZED / ART6_ATTESTED → ISSUED | Proponent (via IssuanceManager) | one per vintage; allowed even after the territory expired, if authorized |
+| AUTHORIZED / ART6_ATTESTED → ISSUED | Proponent (via IssuanceManager) | one per vintage; the verifying VVB is still accredited; allowed even after the territory expired, if authorized |
 
-### Ex-post: actual monitoring
+One issuance per vintage: the vintage covers the whole period, so results after `verifiedThrough` are never issued, neither under this vintage nor under another one.
+
+### Final monitoring and corrections
 
 | From → To | Actor | Condition |
 |---|---|---|
-| ISSUED / MONITORING_REVISION → MONITORING_SUBMITTED | Proponent | actual monitoring report; period has ended |
+| ISSUED / MONITORING_REVISION → MONITORING_SUBMITTED | Proponent | final monitoring report; period has ended |
 | MONITORING_SUBMITTED → MONITORING_REVISION | territory VVB | comment hash |
-| MONITORING_SUBMITTED → VERIFIED | territory VVB | actual ≥ issued; surplus is not issued |
-| MONITORING_SUBMITTED → SHORTFALL | territory VVB | actual < issued; shortfall = issued − actual |
-| SHORTFALL → VERIFIED | IssuanceManager | after the shortfall has been reversed (buffer first, then unsold owner tokens) |
+| MONITORING_SUBMITTED → VERIFIED | territory VVB | covered; surplus is not issued |
+| MONITORING_SUBMITTED → SHORTFALL | territory VVB | not covered |
+| ISSUED and later → SHORTFALL | territory VVB (`correctVolume`) | lower confirmed volume, not covered |
+| SHORTFALL → VERIFIED | IssuanceManager (`settleShortfall`), anyone (`confirmCoverage`), or VVB (`correctVolume`) | covered |
 
-Retirement is allowed only for VERIFIED vintages (`isRetirable`). Tokens can be traded from ISSUED.
+Covered: tokens in circulation (owner, buyers, buffer, escrow) + retired tokens ≤ confirmed volume, down to one minimal unit. Tokens of another vintage never cover this one.
+
+`settleShortfall` runs once per VVB decision. If the waterfall does not cover the shortfall, the vintage stays in SHORTFALL. To settle again (for example after the owner buys tokens back), the VVB calls `correctVolume` again.
+
+Tokens can be traded and retired from ISSUED. Retirement of the whole vintage is blocked in SHORTFALL (`isRetirable`). The certificate page shows the current coverage of the vintage next to the permanent receipt.
 
 ### Period
 
 - A period starting exactly on 1 January 00:00:00 UTC is a calendar year (365 or 366 days). Any other start: 365 days.
 - validFrom = moment the territory became VALIDATED.
+- creditingStart = validFrom, unless the territory VVB recorded an earlier date with `setCreditingStart` (hash of the justification). The record is valid for the current validation only.
 
 ### Implementation rules (VintageRegistry)
 
 - During revalidation (territory VVB_REQUESTED and later) vintages are frozen.
-- VVB actions require the caller to hold the territory's current VVB NFT, accredited for the territory standard. A vintage verified by a VVB that later lost accreditation is returned to REPORT_SUBMITTED by `resetForNewVvb` (callable by anyone) from UNDER_VERIFICATION, REVISION, AUTHORIZED or ART6_ATTESTED; issued vintages are never reset. Ex-post checks are done by the territory's current VVB.
+- VVB actions require the caller to hold the territory's current VVB NFT, accredited for the territory standard. A vintage verified by a VVB that later lost accreditation is returned to REPORT_SUBMITTED by `resetForNewVvb` (callable by anyone) from UNDER_VERIFICATION, REVISION, AUTHORIZED or ART6_ATTESTED; issued vintages are never reset. Checks after issuance are done by the territory's current VVB.
 - Authorization: whole tonnes > 0, buffer 0 ≤ bufferBps < 10000. Standard, methodology and Article 6 mode are snapshotted from the territory at authorization.
 - Article 6.2 / 6.4: ISSUED only from ART6_ATTESTED. Mode NONE: ISSUED from AUTHORIZED, attestation is refused.
 - Resubmission after REJECTED is not time-limited; the VVB decides.
@@ -102,15 +110,15 @@ A new application (→ APPLIED) is allowed from NONE, REJECTED and REVOKED.
 
 LOCKED → RELEASED (territory EXPIRED) | CANCELLED (reversal by VVB).
 
-The buffer is released once the validity term under which the vintage was issued has ended, even if the territory has since gone to revalidation (decision 2026-12-12), and only after the vintage is VERIFIED ex-post (so it still covers a shortfall).
+The buffer is released once the validity term under which the vintage was issued has ended, even if the territory has since gone to revalidation (decision 2026-12-12), and only after the vintage is VERIFIED (so it still covers a shortfall).
 
 Implementation rules (IssuanceManager / VintageToken):
 - Issued amount = tonnes x 1e18. Buffer = ceil(tonnes x bufferBps / 10000) whole tonnes, locked at the address of the territory owner at issuance; the rest is minted unlocked to the same address.
 - Locked buffer cannot be transferred, retired or burned except by IssuanceManager.
 - Reversal waterfall (shortfall settlement and VVB reversal), over the territory's issued vintages with the affected vintage first: 1) locked buffers; 2) unlocked tokens of the current territory owner; 3) the owner's tokens in OTC escrow (orders force-cancelled). Tokens already sold to others are never burned. Anything not recovered is reported as `unrecovered` in the Reversal event.
 - Shortfall settlement is callable by anyone; VVB reversal by the territory's current accredited VVB.
-- Retirement burns only while the vintage is VERIFIED.
-- Variant A (decision 2026-12-12): a shortfall that the waterfall cannot fully cover is published as `unrecovered` and the vintage still becomes VERIFIED.
+- Retirement burns only while the vintage is issued and not in SHORTFALL.
+- A shortfall that the waterfall cannot fully cover is published as `unrecovered` and the vintage stays in SHORTFALL (decision 2026-12-30, replaces variant A of 2026-12-12).
 
 ## 6. OTC order (`OTCMarket`)
 
@@ -127,7 +135,7 @@ Implementation rules:
 
 ## 7. Retirement (`RetirementRegistry`)
 
-- Caller needs the Buyer role on its participant NFT; the vintage must be VERIFIED.
+- Caller needs the Buyer role on its participant NFT; the vintage must be issued and not in SHORTFALL.
 - Beneficiary and purpose are required. The beneficiary is stored on-chain as a string: an organisation name only, never personal data.
 - The record keeps the corresponding-adjustment flag of the vintage at the moment of retirement.
 
@@ -142,7 +150,8 @@ Implementation rules:
 - A territory is pinned to one standard forever.
 - One ISSUED per (territory, vintage).
 - Mint only by the Proponent at AUTHORIZED / ART6_ATTESTED.
-- Retirement only at VERIFIED.
+- Issued tonnes = actual tonnes confirmed by the VVB for a part of the period that has already passed.
+- No retirement while circulation + retired > confirmed volume.
 - Admin does not change production statuses.
 - Every transition emits an event.
 - Territory owner = current holder of the NFT.

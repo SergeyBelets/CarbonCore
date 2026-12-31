@@ -18,7 +18,6 @@ abstract contract IssuanceBase is VintageRegistryBase {
 
     VintageToken internal tokenImpl;
     IssuanceManager internal issuance;
-    address internal retirement = makeAddr("retirementRegistry");
     address internal buyer = makeAddr("buyer");
 
     function setUp() public virtual override {
@@ -29,7 +28,6 @@ abstract contract IssuanceBase is VintageRegistryBase {
         );
         vm.startPrank(admin);
         book.setModule(ModuleKeys.ISSUANCE_MANAGER, address(issuance));
-        book.setModule(ModuleKeys.RETIREMENT_REGISTRY, retirement);
         vm.stopPrank();
         issuanceManager = address(issuance);
     }
@@ -42,7 +40,7 @@ abstract contract IssuanceBase is VintageRegistryBase {
         vintageId = _submit(id, start);
         vm.startPrank(vvb);
         vintages.startVerification(vintageId);
-        vintages.authorize(vintageId, tonnes, bps);
+        vintages.authorize(vintageId, tonnes, bps, uint64(block.timestamp));
         vm.stopPrank();
         if (mode != ITerritoryRegistry.Article6Mode.NONE) {
             vm.prank(admin);
@@ -65,7 +63,7 @@ abstract contract IssuanceBase is VintageRegistryBase {
         token = _issue(vintageId);
     }
 
-    /// @dev Ex-post verification of an issued vintage with the given actual tonnes.
+    /// @dev Final verification after the period of an issued vintage with the given actual tonnes.
     function _verify(uint256 vintageId, uint256 actualTonnes) internal {
         vm.warp(vintages.getVintage(vintageId).periodEnd);
         vm.prank(proponent);

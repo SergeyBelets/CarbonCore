@@ -6,6 +6,8 @@ import {VintageRegistry} from "../../src/registry/VintageRegistry.sol";
 import {IVintageRegistry} from "../../src/interfaces/IVintageRegistry.sol";
 import {ITerritoryRegistry} from "../../src/interfaces/ITerritoryRegistry.sol";
 import {IAddressBook} from "../../src/interfaces/IAddressBook.sol";
+import {IRetirementRegistry} from "../../src/interfaces/IRetirementRegistry.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ModuleKeys} from "../../src/libraries/ModuleKeys.sol";
 
 abstract contract VintageRegistryBase is TerritoryRegistryBase {
@@ -16,6 +18,7 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
     uint256 internal constant TONNES = 1_000;
     uint16 internal constant BUFFER_BPS = 1_500;
     address internal token = makeAddr("vintageToken");
+    address internal retirement = makeAddr("retirementRegistry");
 
     VintageRegistry internal vintages;
 
@@ -24,8 +27,9 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
         vintages = new VintageRegistry(IAddressBook(address(book)), address(forwarder));
         vm.startPrank(admin);
         book.setModule(ModuleKeys.VINTAGE_REGISTRY, address(vintages));
-        refs.setIssuanceLeadTime(LEAD);
+        book.setModule(ModuleKeys.RETIREMENT_REGISTRY, retirement);
         vm.stopPrank();
+        _mockLiability(TONNES * 1e18, 0);
     }
 
     /// @dev Validated territory with a 3-year term starting now.
@@ -35,7 +39,13 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
         registry.validate(id, METHOD_S1, mode, uint64(block.timestamp) + TERM, true, HASH);
     }
 
-    /// @dev First forecast period start: OFFSET after validation (inside the lead window).
+    /// @dev Circulation and retired amount seen by the registry for the placeholder `token`.
+    function _mockLiability(uint256 supply, uint256 retired) internal {
+        vm.mockCall(token, abi.encodeCall(IERC20.totalSupply, ()), abi.encode(supply));
+        vm.mockCall(retirement, abi.encodeWithSelector(IRetirementRegistry.retiredAmount.selector), abi.encode(retired));
+    }
+
+    /// @dev First period start: OFFSET after validation.
     function _firstStart(uint256 id) internal view returns (uint64) {
         return _validFrom(id) + OFFSET;
     }
@@ -45,6 +55,8 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
     }
 
     function _submit(uint256 id, uint64 start) internal returns (uint256 vintageId) {
+        // actual data exist only after the period has started
+        if (block.timestamp <= start) vm.warp(uint256(start) + 1);
         vm.prank(proponent);
         vintageId = vintages.submitReport(id, start, HASH, URI);
     }
@@ -75,7 +87,7 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
             return vintageId;
         }
         vm.prank(vvb);
-        vintages.authorize(vintageId, TONNES, BUFFER_BPS);
+        vintages.authorize(vintageId, TONNES, BUFFER_BPS, uint64(block.timestamp));
         if (s == IVintageRegistry.VintageStatus.AUTHORIZED) return vintageId;
         if (mode != ITerritoryRegistry.Article6Mode.NONE) {
             vm.prank(admin);

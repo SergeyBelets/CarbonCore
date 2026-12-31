@@ -84,6 +84,8 @@ export const vintage = onchainTable("vintage", (t) => ({
   monitoringReportUri: t.text(),
   actualTonnes: t.bigint().notNull(),
   shortfallTonnes: t.bigint().notNull(),
+  verifiedThrough: t.bigint().notNull(),
+  shortfallProcessed: t.boolean().notNull(),
   retiredAmount: t.bigint().notNull(),
   updatedAt: t.bigint().notNull(),
 }), (table) => ({

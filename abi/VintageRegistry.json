@@ -30,6 +30,19 @@
   },
   {
     "type": "function",
+    "name": "TONNE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "addressBook",
     "inputs": [],
     "outputs": [
@@ -82,10 +95,70 @@
         "name": "bufferBps",
         "type": "uint16",
         "internalType": "uint16"
+      },
+      {
+        "name": "verifiedThrough",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "confirmCoverage",
+    "inputs": [
+      {
+        "name": "vintageId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "correctVolume",
+    "inputs": [
+      {
+        "name": "vintageId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "actualTonnes",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "reasonHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "creditingStartOf",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -187,6 +260,16 @@
             "name": "shortfallTonnes",
             "type": "uint256",
             "internalType": "uint256"
+          },
+          {
+            "name": "verifiedThrough",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "shortfallProcessed",
+            "type": "bool",
+            "internalType": "bool"
           }
         ]
       }
@@ -347,6 +430,29 @@
         "name": "uri",
         "type": "string",
         "internalType": "string"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setCreditingStart",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "creditingStart",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "basisHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "outputs": [],
@@ -531,6 +637,37 @@
   },
   {
     "type": "event",
+    "name": "CreditingStartSet",
+    "inputs": [
+      {
+        "name": "territoryId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "vvbTokenId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "creditingStart",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      },
+      {
+        "name": "basisHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "IssuanceAuthorized",
     "inputs": [
       {
@@ -562,6 +699,12 @@
         "type": "uint8",
         "indexed": false,
         "internalType": "enum ITerritoryRegistry.Article6Mode"
+      },
+      {
+        "name": "verifiedThrough",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
       }
     ],
     "anonymous": false
@@ -717,6 +860,25 @@
   },
   {
     "type": "event",
+    "name": "ShortfallRemaining",
+    "inputs": [
+      {
+        "name": "vintageId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "shortfallTonnes",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "ShortfallSettled",
     "inputs": [
       {
@@ -842,6 +1004,43 @@
     "anonymous": false
   },
   {
+    "type": "event",
+    "name": "VolumeCorrected",
+    "inputs": [
+      {
+        "name": "vintageId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "vvbTokenId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "actualTonnes",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "shortfallTonnes",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "reasonHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "error",
     "name": "Article6AttestationRequired",
     "inputs": [
@@ -876,6 +1075,43 @@
         "name": "bufferBps",
         "type": "uint16",
         "internalType": "uint16"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidCreditingStart",
+    "inputs": [
+      {
+        "name": "creditingStart",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "validFrom",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidVerifiedThrough",
+    "inputs": [
+      {
+        "name": "verifiedThrough",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "periodStart",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "latest",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ]
   },
@@ -935,6 +1171,22 @@
   },
   {
     "type": "error",
+    "name": "NotCovered",
+    "inputs": [
+      {
+        "name": "vintageId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "shortfallTonnes",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "NotProponent",
     "inputs": [
       {
@@ -983,10 +1235,10 @@
   },
   {
     "type": "error",
-    "name": "PeriodAlreadyStarted",
+    "name": "PeriodNotEnded",
     "inputs": [
       {
-        "name": "periodStart",
+        "name": "periodEnd",
         "type": "uint64",
         "internalType": "uint64"
       }
@@ -994,10 +1246,10 @@
   },
   {
     "type": "error",
-    "name": "PeriodNotEnded",
+    "name": "PeriodNotStarted",
     "inputs": [
       {
-        "name": "periodEnd",
+        "name": "periodStart",
         "type": "uint64",
         "internalType": "uint64"
       }
@@ -1047,10 +1299,10 @@
   },
   {
     "type": "error",
-    "name": "TerritoryNotValidated",
+    "name": "ShortfallAlreadyProcessed",
     "inputs": [
       {
-        "name": "territoryId",
+        "name": "vintageId",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1058,17 +1310,12 @@
   },
   {
     "type": "error",
-    "name": "TooEarly",
+    "name": "TerritoryNotValidated",
     "inputs": [
       {
-        "name": "periodStart",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "earliestSubmission",
-        "type": "uint64",
-        "internalType": "uint64"
+        "name": "territoryId",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ]
   },

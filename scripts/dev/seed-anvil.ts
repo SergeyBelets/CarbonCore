@@ -128,12 +128,14 @@ await tx(acc.vvb, T, abis.TerritoryRegistryAbi, "validate", [territoryId, 100n, 
 console.log("Expert invoice");
 await tx(acc.expert, d.invoiceManager, abis.InvoiceManagerAbi, "issueExpertInvoice", [profiles.expert, profiles.proponent, territoryId, usd, parseUnits("250", 6), h("expert-invoice")]);
 
-console.log("Vintage ex-ante and issuance");
+console.log("Vintage on actual results and issuance");
 const V = d.vintageRegistry;
-const periodStart = (await now()) + 30n * DAY;
-const vintageId = (await tx(acc.proponent, V, abis.VintageRegistryAbi, "submitReport", [territoryId, periodStart, h("forecast"), `${config.documents.publicBaseUrl}/${config.documents.publicPrefix}forecast.pdf`])) as bigint;
+const periodStart = ((await publicClient.readContract({ address: T, abi: abis.TerritoryRegistryAbi, functionName: "getTerritory", args: [territoryId] })) as { validFrom: bigint }).validFrom;
+await testClient.increaseTime({ seconds: 86400 });
+await testClient.mine({ blocks: 1 });
+const vintageId = (await tx(acc.proponent, V, abis.VintageRegistryAbi, "submitReport", [territoryId, periodStart, h("results"), `${config.documents.publicBaseUrl}/${config.documents.publicPrefix}results.pdf`])) as bigint;
 await tx(acc.vvb, V, abis.VintageRegistryAbi, "startVerification", [vintageId]);
-await tx(acc.vvb, V, abis.VintageRegistryAbi, "authorize", [vintageId, 10000n, 1000]);
+await tx(acc.vvb, V, abis.VintageRegistryAbi, "authorize", [vintageId, 10000n, 1000, await now()]);
 const token = (await tx(acc.proponent, d.issuanceManager, abis.IssuanceManagerAbi, "issue", [vintageId])) as Address;
 
 console.log("OTC");

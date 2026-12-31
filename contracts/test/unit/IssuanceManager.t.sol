@@ -93,7 +93,7 @@ contract IssuanceManagerTest is IssuanceBase {
         uint256 vintageId = _submit(id, _firstStart(id));
         vm.startPrank(vvb);
         vintages.startVerification(vintageId);
-        vintages.authorize(vintageId, 100, 1_000);
+        vintages.authorize(vintageId, 100, 1_000, uint64(block.timestamp));
         vm.stopPrank();
         vm.prank(proponent);
         vm.expectRevert(abi.encodeWithSelector(IIssuanceManager.NotIssuable.selector, vintageId));
@@ -117,7 +117,7 @@ contract IssuanceManagerTest is IssuanceBase {
 
         vm.startPrank(vvb);
         vintages.startVerification(vintageId);
-        vintages.authorize(vintageId, 10, 0);
+        vintages.authorize(vintageId, 10, 0, uint64(block.timestamp));
         vm.stopPrank();
 
         vm.prank(stranger);
@@ -202,13 +202,16 @@ contract IssuanceManagerTest is IssuanceBase {
         tokenImpl.initialize(m, "x", "y");
     }
 
-    function test_token_retirementOnlyWhenVerified() public {
+    function test_token_retirementBlockedInShortfall() public {
         (, uint256 vintageId, IVintageToken token) = _issuedVintage(100, 1_000);
+        vm.prank(vvb);
+        vintages.correctVolume(vintageId, 99, HASH);
         vm.prank(retirement);
         vm.expectRevert(abi.encodeWithSelector(IVintageToken.NotRetirable.selector, vintageId));
         token.burnForRetirement(proponent, T);
 
-        _verify(vintageId, 100);
+        vm.prank(vvb);
+        vintages.correctVolume(vintageId, 100, HASH);
         vm.prank(retirement);
         token.burnForRetirement(proponent, T);
         assertEq(token.totalSupply(), 99 * T);

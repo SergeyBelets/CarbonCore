@@ -9,24 +9,35 @@ import {IRoleRegistry} from "../interfaces/IRoleRegistry.sol";
 import {ModuleKeys} from "../libraries/ModuleKeys.sol";
 import {Roles} from "../libraries/Roles.sol";
 import {VintagePeriod} from "../libraries/VintagePeriod.sol";
-import {IReferenceRegistry} from "../interfaces/IReferenceRegistry.sol";
+import {IRetirementRegistry} from "../interfaces/IRetirementRegistry.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /// @title VintageRegistry
-/// @notice Vintage state machine, see docs/state-machine.md section 2. Ex-ante issuance:
-///         — -> REPORT_SUBMITTED (forecast, Proponent) -> UNDER_VERIFICATION (VVB) <-> REVISION
+/// @notice Vintage state machine, see docs/state-machine.md section 2. Issuance on verified actual results:
+///         — -> REPORT_SUBMITTED (actual data, Proponent) -> UNDER_VERIFICATION (VVB) <-> REVISION
 ///         UNDER_VERIFICATION -> REJECTED (VVB) -> REPORT_SUBMITTED (Proponent)
 ///         UNDER_VERIFICATION -> AUTHORIZED (VVB) [-> ART6_ATTESTED (Admin, 6.2/6.4)] -> ISSUED (IssuanceManager)
-///         Ex-post, after the period ends:
+///         Final monitoring, after the period ends:
 ///         ISSUED -> MONITORING_SUBMITTED (Proponent) <-> MONITORING_REVISION (VVB)
-///         MONITORING_SUBMITTED -> VERIFIED | SHORTFALL (VVB); SHORTFALL -> VERIFIED (IssuanceManager, after reversal)
+///         MONITORING_SUBMITTED -> VERIFIED | SHORTFALL (VVB)
+///         Any issued status -> SHORTFALL (VVB correction); SHORTFALL -> VERIFIED only when covered.
+///         Covered: tokens in circulation + retired tokens <= volume confirmed by the VVB.
 contract VintageRegistry is IVintageRegistry, ModuleBase {
     uint16 public constant BPS = 10_000;
+    uint256 public constant TONNE = 1e18;
+
+    /// @dev `validFrom` ties the record to one validation of the territory.
+    struct CreditingStart {
+        uint64 start;
+        uint64 validFrom;
+    }
 
     /// @custom:storage-location erc7201:carboncore.storage.VintageRegistry
     struct VintageRegistryStorage {
         uint256 vintageCount;
         mapping(uint256 vintageId => Vintage) vintages;
         mapping(uint256 territoryId => uint256[] vintageIds) territoryVintages;
+        mapping(uint256 territoryId => CreditingStart) creditingStarts;
     }
 
     // keccak256(abi.encode(uint256(keccak256("carboncore.storage.VintageRegistry")) - 1)) & ~bytes32(uint256(0xff))
@@ -48,12 +59,11 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         _requireReport(reportHash, uri);
 
         uint64 periodEnd = VintagePeriod.endOf(periodStart);
-        if (periodStart < t.validFrom || periodEnd > t.validUntil) {
-            revert PeriodOutsideValidity(periodStart, periodEnd, t.validFrom, t.validUntil);
+        uint64 creditingStart = _creditingStart(territoryId, t);
+        if (periodStart < creditingStart || periodEnd > t.validUntil) {
+            revert PeriodOutsideValidity(periodStart, periodEnd, creditingStart, t.validUntil);
         }
-        if (periodStart <= block.timestamp) revert PeriodAlreadyStarted(periodStart);
-        uint64 leadTime = IReferenceRegistry(_module(ModuleKeys.REFERENCE_REGISTRY)).issuanceLeadTime();
-        if (periodStart - block.timestamp > leadTime) revert TooEarly(periodStart, periodStart - leadTime);
+        if (periodStart >= block.timestamp) revert PeriodNotStarted(periodStart);
 
         VintageRegistryStorage storage $ = _storage();
         uint256[] storage ids = $.territoryVintages[territoryId];
@@ -96,10 +106,22 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IVintageRegistry
+    function setCreditingStart(uint256 territoryId, uint64 creditingStart, bytes32 basisHash) external {
+        uint256 vvbTokenId = _requireTerritoryVvb(territoryId, 0);
+        if (basisHash == bytes32(0)) revert EmptyHash();
+        uint64 validFrom = _territoryRegistry().getTerritory(territoryId).validFrom;
+        if (creditingStart == 0 || creditingStart >= validFrom) {
+            revert InvalidCreditingStart(creditingStart, validFrom);
+        }
+        _storage().creditingStarts[territoryId] = CreditingStart({start: creditingStart, validFrom: validFrom});
+        emit CreditingStartSet(territoryId, vvbTokenId, creditingStart, basisHash);
+    }
+
+    /// @inheritdoc IVintageRegistry
     function startVerification(uint256 vintageId) external {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.REPORT_SUBMITTED);
-        uint256 vvbTokenId = _requireTerritoryVvb(vintageId, v);
+        uint256 vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
         v.vvbTokenId = vvbTokenId;
         _setStatus(vintageId, v, VintageStatus.UNDER_VERIFICATION);
         emit VerificationStarted(vintageId, vvbTokenId);
@@ -126,21 +148,26 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     }
 
     /// @inheritdoc IVintageRegistry
-    function authorize(uint256 vintageId, uint256 tonnes, uint16 bufferBps) external {
+    function authorize(uint256 vintageId, uint256 tonnes, uint16 bufferBps, uint64 verifiedThrough) external {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.UNDER_VERIFICATION);
         uint256 vvbTokenId = _requireVerifyingVvb(vintageId, v);
         if (tonnes == 0) revert ZeroTonnes();
         if (bufferBps >= BPS) revert InvalidBuffer(bufferBps);
+        uint64 latest = block.timestamp < v.periodEnd ? uint64(block.timestamp) : v.periodEnd;
+        if (verifiedThrough <= v.periodStart || verifiedThrough > latest) {
+            revert InvalidVerifiedThrough(verifiedThrough, v.periodStart, latest);
+        }
 
         ITerritoryRegistry.Territory memory t = _territoryRegistry().getTerritory(v.territoryId);
         v.tonnes = tonnes;
         v.bufferBps = bufferBps;
+        v.verifiedThrough = verifiedThrough;
         v.standardId = t.standardId;
         v.methodologyId = t.methodologyId;
         v.article6Mode = t.article6Mode;
         _setStatus(vintageId, v, VintageStatus.AUTHORIZED);
-        emit IssuanceAuthorized(vintageId, vvbTokenId, tonnes, bufferBps, t.article6Mode);
+        emit IssuanceAuthorized(vintageId, vvbTokenId, tonnes, bufferBps, t.article6Mode, verifiedThrough);
     }
 
     // ------------------------------------------------------------------
@@ -173,7 +200,11 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         } else if (v.status != VintageStatus.ART6_ATTESTED) {
             revert InvalidVintageStatus(vintageId, v.status);
         }
+        if (!_roleRegistry().isAccreditedVvb(v.vvbTokenId, v.standardId)) {
+            revert VvbNotAccredited(v.vvbTokenId, v.standardId);
+        }
         v.token = token;
+        v.actualTonnes = v.tonnes;
         _setStatus(vintageId, v, VintageStatus.ISSUED);
         emit VintageIssued(vintageId, token);
     }
@@ -183,12 +214,21 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         _requireModule(ModuleKeys.ISSUANCE_MANAGER);
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.SHORTFALL);
-        _setStatus(vintageId, v, VintageStatus.VERIFIED);
-        emit ShortfallSettled(vintageId, v.shortfallTonnes);
+        if (v.shortfallProcessed) revert ShortfallAlreadyProcessed(vintageId);
+        v.shortfallProcessed = true;
+        uint256 processed = v.shortfallTonnes;
+        uint256 remaining = _shortfall(vintageId, v);
+        if (remaining == 0) {
+            _setStatus(vintageId, v, VintageStatus.VERIFIED);
+            emit ShortfallSettled(vintageId, processed);
+        } else {
+            v.shortfallTonnes = remaining;
+            emit ShortfallRemaining(vintageId, remaining);
+        }
     }
 
     // ------------------------------------------------------------------
-    // Ex-post monitoring
+    // After issuance
     // ------------------------------------------------------------------
 
     /// @inheritdoc IVintageRegistry
@@ -209,7 +249,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     function requestMonitoringRevision(uint256 vintageId, bytes32 commentHash) external {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.MONITORING_SUBMITTED);
-        uint256 vvbTokenId = _requireTerritoryVvb(vintageId, v);
+        uint256 vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
         if (commentHash == bytes32(0)) revert EmptyHash();
         _setStatus(vintageId, v, VintageStatus.MONITORING_REVISION);
         emit MonitoringRevisionRequested(vintageId, vvbTokenId, commentHash);
@@ -219,17 +259,43 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     function verifyMonitoring(uint256 vintageId, uint256 actualTonnes) external {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.MONITORING_SUBMITTED);
-        uint256 vvbTokenId = _requireTerritoryVvb(vintageId, v);
-        uint256 shortfall = actualTonnes < v.tonnes ? v.tonnes - actualTonnes : 0;
-        v.actualTonnes = actualTonnes;
-        v.shortfallTonnes = shortfall;
+        uint256 vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
+        uint256 shortfall = _recordActual(vintageId, v, actualTonnes);
         _setStatus(vintageId, v, shortfall == 0 ? VintageStatus.VERIFIED : VintageStatus.SHORTFALL);
         emit MonitoringVerified(vintageId, vvbTokenId, actualTonnes, shortfall);
+    }
+
+    /// @inheritdoc IVintageRegistry
+    function correctVolume(uint256 vintageId, uint256 actualTonnes, bytes32 reasonHash) external {
+        Vintage storage v = _vintage(vintageId);
+        if (v.token == address(0)) revert InvalidVintageStatus(vintageId, v.status);
+        uint256 vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
+        if (reasonHash == bytes32(0)) revert EmptyHash();
+        uint256 shortfall = _recordActual(vintageId, v, actualTonnes);
+        // IssuanceManager publishes this hash as the reason of the reversal.
+        v.monitoringReportHash = reasonHash;
+        if (shortfall > 0) {
+            if (v.status != VintageStatus.SHORTFALL) _setStatus(vintageId, v, VintageStatus.SHORTFALL);
+        } else if (v.status == VintageStatus.SHORTFALL) {
+            _setStatus(vintageId, v, VintageStatus.VERIFIED);
+        }
+        emit VolumeCorrected(vintageId, vvbTokenId, actualTonnes, shortfall, reasonHash);
     }
 
     // ------------------------------------------------------------------
     // Anyone
     // ------------------------------------------------------------------
+
+    /// @inheritdoc IVintageRegistry
+    function confirmCoverage(uint256 vintageId) external {
+        Vintage storage v = _vintage(vintageId);
+        _requireStatus(vintageId, v, VintageStatus.SHORTFALL);
+        uint256 remaining = _shortfall(vintageId, v);
+        if (remaining > 0) revert NotCovered(vintageId, remaining);
+        uint256 processed = v.shortfallTonnes;
+        _setStatus(vintageId, v, VintageStatus.VERIFIED);
+        emit ShortfallSettled(vintageId, processed);
+    }
 
     /// @inheritdoc IVintageRegistry
     function resetForNewVvb(uint256 vintageId) external {
@@ -246,6 +312,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         v.vvbTokenId = 0;
         v.tonnes = 0;
         v.bufferBps = 0;
+        v.verifiedThrough = 0;
         v.standardId = 0;
         v.methodologyId = 0;
         v.article6Mode = ITerritoryRegistry.Article6Mode.NONE;
@@ -271,7 +338,13 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
 
     /// @inheritdoc IVintageRegistry
     function isRetirable(uint256 vintageId) external view returns (bool) {
-        return _vintage(vintageId).status == VintageStatus.VERIFIED;
+        Vintage storage v = _vintage(vintageId);
+        return v.token != address(0) && v.status != VintageStatus.SHORTFALL;
+    }
+
+    /// @inheritdoc IVintageRegistry
+    function creditingStartOf(uint256 territoryId) external view returns (uint64) {
+        return _creditingStart(territoryId, _territoryRegistry().getTerritory(territoryId));
     }
 
     /// @inheritdoc IVintageRegistry
@@ -311,10 +384,11 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
 
     /// @dev Caller must hold the territory's current VVB NFT, accredited for the territory standard,
     ///      and the territory must be VALIDATED or EXPIRED.
-    function _requireTerritoryVvb(uint256 vintageId, Vintage storage v) private view returns (uint256 vvbTokenId) {
-        ITerritoryRegistry.Territory memory t = _validatedTerritory(v.territoryId);
+    ///      `vintageId` is only used in the error (0 for territory-level actions).
+    function _requireTerritoryVvb(uint256 territoryId, uint256 vintageId) private view returns (uint256 vvbTokenId) {
+        ITerritoryRegistry.Territory memory t = _validatedTerritory(territoryId);
         vvbTokenId = t.vvbTokenId;
-        if (vvbTokenId == 0) revert NoVvbAssigned(v.territoryId);
+        if (vvbTokenId == 0) revert NoVvbAssigned(territoryId);
         address caller = _msgSender();
         if (_participantNft().ownerOf(vvbTokenId) != caller) revert NotTerritoryVvb(vintageId, caller);
         if (!_roleRegistry().isAccreditedVvb(vvbTokenId, t.standardId)) {
@@ -323,8 +397,32 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     }
 
     function _requireVerifyingVvb(uint256 vintageId, Vintage storage v) private view returns (uint256 vvbTokenId) {
-        vvbTokenId = _requireTerritoryVvb(vintageId, v);
+        vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
         if (v.vvbTokenId != vvbTokenId) revert VvbChanged(vintageId, v.vvbTokenId, vvbTokenId);
+    }
+
+    function _creditingStart(uint256 territoryId, ITerritoryRegistry.Territory memory t) private view returns (uint64) {
+        CreditingStart storage c = _storage().creditingStarts[territoryId];
+        return c.start != 0 && c.validFrom == t.validFrom ? c.start : t.validFrom;
+    }
+
+    function _recordActual(uint256 vintageId, Vintage storage v, uint256 actualTonnes)
+        private
+        returns (uint256 shortfall)
+    {
+        v.actualTonnes = actualTonnes;
+        shortfall = _shortfall(vintageId, v);
+        v.shortfallTonnes = shortfall;
+        v.shortfallProcessed = false;
+    }
+
+    /// @dev Whole tonnes, rounded up, by which circulation plus retired tokens exceed the confirmed volume.
+    function _shortfall(uint256 vintageId, Vintage storage v) private view returns (uint256) {
+        uint256 liability = IERC20(v.token).totalSupply()
+            + IRetirementRegistry(_module(ModuleKeys.RETIREMENT_REGISTRY)).retiredAmount(vintageId);
+        // Compared in tonnes, so that a large `actualTonnes` cannot overflow.
+        uint256 liabilityTonnes = (liability + TONNE - 1) / TONNE;
+        return liabilityTonnes > v.actualTonnes ? liabilityTonnes - v.actualTonnes : 0;
     }
 
     function _vintage(uint256 vintageId) private view returns (Vintage storage v) {

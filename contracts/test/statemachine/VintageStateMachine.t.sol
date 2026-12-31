@@ -20,7 +20,9 @@ contract VintageStateMachineTest is VintageRegistryBase {
         SUBMIT_MONITORING,
         REQUEST_MONITORING_REVISION,
         VERIFY_MONITORING,
-        SETTLE_SHORTFALL
+        SETTLE_SHORTFALL,
+        CORRECT_DOWN,
+        CONFIRM_COVERAGE
     }
 
     uint256 internal constant ACTIONS = uint256(type(Action).max) + 1;
@@ -64,6 +66,12 @@ contract VintageStateMachineTest is VintageRegistryBase {
         if (s == IVintageRegistry.VintageStatus.SHORTFALL && a == Action.SETTLE_SHORTFALL) {
             return (true, IVintageRegistry.VintageStatus.VERIFIED);
         }
+        if (s >= IVintageRegistry.VintageStatus.ISSUED && a == Action.CORRECT_DOWN) {
+            return (true, IVintageRegistry.VintageStatus.SHORTFALL);
+        }
+        if (s == IVintageRegistry.VintageStatus.SHORTFALL && a == Action.CONFIRM_COVERAGE) {
+            return (true, IVintageRegistry.VintageStatus.VERIFIED);
+        }
         return (false, s);
     }
 
@@ -81,9 +89,12 @@ contract VintageStateMachineTest is VintageRegistryBase {
     }
 
     function _checkCell(IVintageRegistry.VintageStatus s, Action a) internal {
+        _mockLiability(TONNES * 1e18, 0); // mocks survive revertToState
         uint256 vintageId = _vintageTo(s, ITerritoryRegistry.Article6Mode.ARTICLE_6_2);
         assertEq(uint256(_vStatus(vintageId)), uint256(s), "driver reached wrong status");
         vm.warp(vintages.getVintage(vintageId).periodEnd);
+        // the reversal has recovered the shortfall
+        if (a == Action.SETTLE_SHORTFALL || a == Action.CONFIRM_COVERAGE) _mockLiability((TONNES - 100) * 1e18, 0);
         (address actor, bytes memory data) = _call(a, vintageId);
         vm.prank(actor);
         (bool ok, bytes memory ret) = address(vintages).call(data);
@@ -113,7 +124,7 @@ contract VintageStateMachineTest is VintageRegistryBase {
         } else if (a == Action.REJECT) {
             data = abi.encodeCall(IVintageRegistry.reject, (vintageId, HASH));
         } else if (a == Action.AUTHORIZE) {
-            data = abi.encodeCall(IVintageRegistry.authorize, (vintageId, TONNES, BUFFER_BPS));
+            data = abi.encodeCall(IVintageRegistry.authorize, (vintageId, TONNES, BUFFER_BPS, uint64(block.timestamp)));
         } else if (a == Action.ATTEST) {
             actor = admin;
             data = abi.encodeCall(IVintageRegistry.attestArticle6, (vintageId, HASH, true));
@@ -127,6 +138,11 @@ contract VintageStateMachineTest is VintageRegistryBase {
             data = abi.encodeCall(IVintageRegistry.requestMonitoringRevision, (vintageId, HASH));
         } else if (a == Action.VERIFY_MONITORING) {
             data = abi.encodeCall(IVintageRegistry.verifyMonitoring, (vintageId, TONNES));
+        } else if (a == Action.CORRECT_DOWN) {
+            data = abi.encodeCall(IVintageRegistry.correctVolume, (vintageId, TONNES - 200, HASH));
+        } else if (a == Action.CONFIRM_COVERAGE) {
+            actor = stranger;
+            data = abi.encodeCall(IVintageRegistry.confirmCoverage, (vintageId));
         } else {
             actor = issuanceManager;
             data = abi.encodeCall(IVintageRegistry.markShortfallSettled, (vintageId));
