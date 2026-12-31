@@ -3,6 +3,33 @@
 
 import { index, onchainTable } from "ponder";
 
+export const moduleSlot = onchainTable("module_slot", (t) => ({
+  id: t.hex().primaryKey(),
+  current: t.hex().notNull(),
+  fromBlock: t.bigint().notNull(),
+  blockHash: t.hex().notNull(),
+}));
+
+export const writeGate = onchainTable("write_gate", (t) => ({
+  id: t.hex().primaryKey(),
+  epoch: t.bigint().notNull(),
+  open: t.boolean().notNull(),
+  evidence: t.hex().notNull(),
+  height: t.bigint().notNull(),
+  blockHash: t.hex().notNull(),
+}));
+
+export const completedOperation = onchainTable("completed_operation", (t) => ({
+  id: t.hex().primaryKey(),
+  txHash: t.hex().notNull(),
+  height: t.bigint().notNull(),
+}));
+
+export const expiryClock = onchainTable("expiry_clock", (t) => ({
+  id: t.text().primaryKey(),
+  next: t.bigint().notNull(),
+}));
+
 export const profile = onchainTable("profile", (t) => ({
   id: t.bigint().primaryKey(),
   owner: t.hex().notNull(),
@@ -46,12 +73,15 @@ export const territory = onchainTable("territory", (t) => ({
   validUntil: t.bigint().notNull(),
   warningsReviewed: t.boolean().notNull(),
   issuedVintages: t.bigint().notNull(),
+  // Set by the VVB in IssuanceManager; null until then.
+  name: t.text(),
   createdAt: t.bigint().notNull(),
   updatedAt: t.bigint().notNull(),
 }), (table) => ({
   proponentIdx: index().on(table.proponentTokenId),
   vvbIdx: index().on(table.vvbTokenId),
   statusIdx: index().on(table.status),
+  expiryIdx: index().on(table.status, table.validUntil),
 }));
 
 export const territoryDocument = onchainTable("territory_document", (t) => ({
@@ -82,6 +112,11 @@ export const vintage = onchainTable("vintage", (t) => ({
   token: t.hex().notNull(),
   monitoringReportHash: t.hex().notNull(),
   monitoringReportUri: t.text(),
+  decisionRevision: t.bigint().notNull(),
+  decisionBlock: t.bigint().notNull(),
+  decisionVvbTokenId: t.bigint().notNull(),
+  decisionBasis: t.hex().notNull(),
+  decisionKind: t.integer().notNull(),
   actualTonnes: t.bigint().notNull(),
   shortfallTonnes: t.bigint().notNull(),
   verifiedThrough: t.bigint().notNull(),
@@ -194,6 +229,19 @@ export const retirement = onchainTable("retirement", (t) => ({
   txHash: t.hex().notNull(),
 }), (table) => ({ holderIdx: index().on(table.holder), vintageIdx: index().on(table.vintageId) }));
 
+export const beneficiaryReview = onchainTable("beneficiary_review", (t) => ({
+  id: t.text().primaryKey(),
+  retirementId: t.bigint().notNull(),
+  revision: t.bigint().notNull(),
+  vvbTokenId: t.bigint().notNull(),
+  reviewer: t.hex().notNull(),
+  sourceHash: t.hex().notNull(),
+  status: t.integer().notNull(),
+  organisation: t.text().notNull(),
+  txHash: t.hex().notNull(),
+  blockNumber: t.bigint().notNull(),
+}), (table) => ({ receiptIdx: index().on(table.retirementId, table.revision) }));
+
 export const standard = onchainTable("standard", (t) => ({
   id: t.bigint().primaryKey(),
   active: t.boolean().notNull(),
@@ -236,7 +284,7 @@ export const sponsorshipRule = onchainTable("sponsorship_rule", (t) => ({
   selector: t.hex().notNull(),
   enabled: t.boolean().notNull(),
   role: t.hex().notNull(),
-  dailyLimit: t.integer().notNull(),
+  dailyLimit: t.bigint().notNull(),
 }));
 
 export const relayer = onchainTable("relayer", (t) => ({
@@ -245,6 +293,7 @@ export const relayer = onchainTable("relayer", (t) => ({
 }));
 
 export const activity = onchainTable("activity", (t) => ({
+  packet: t.hex().notNull(),
   id: t.text().primaryKey(),
   contract: t.text().notNull(),
   event: t.text().notNull(),

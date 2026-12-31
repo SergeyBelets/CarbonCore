@@ -3,19 +3,22 @@
 
 import { ponder, type Context } from "ponder:registry";
 import * as schema from "ponder:schema";
-import { replaceBigInts } from "ponder";
-import { erc20Abi, type Address, type Hex } from "viem";
+import { and, asc, eq, lt, replaceBigInts } from "ponder";
+import { zeroHash, erc20Abi, keccak256, stringToHex, type Address, type Hex } from "viem";
+import { packet, type Packet } from "../../shared/packet.ts";
+import { config } from "../../config/config.js";
 
 type Block = { number: bigint; timestamp: bigint };
 
 async function logActivity(
   context: Context,
-  event: { id: string; args: unknown; block: Block; transaction: { hash: Hex } },
+  event: { id: string; log: Packet; args: unknown; block: Block; transaction: { hash: Hex } },
   contract: string,
   name: string,
   subjectId: string | null,
 ) {
   await context.db.insert(schema.activity).values({
+    packet: packet(event.log, event.transaction.hash, event.block.number),
     id: event.id,
     contract,
     event: name,
@@ -27,6 +30,67 @@ async function logActivity(
   });
 }
 
+ponder.on("AddressBook:WritesLocked", async ({ event, context }) => {
+  const row = { epoch: event.args.epoch, open: false, evidence: zeroHash, height: event.block.number, blockHash: event.block.hash };
+  await context.db.insert(schema.writeGate).values({ id: event.log.address, ...row }).onConflictDoUpdate(row);
+  await logActivity(context, event, "AddressBook", "WritesLocked", "release:" + event.args.epoch);
+});
+
+ponder.on("AddressBook:WritesOpened", async ({ event, context }) => {
+  const row = { epoch: event.args.epoch, open: true, evidence: event.args.evidenceHash,
+    height: event.block.number, blockHash: event.block.hash };
+  await context.db.insert(schema.writeGate).values({ id: event.log.address, ...row }).onConflictDoUpdate(row);
+  await logActivity(context, event, "AddressBook", "WritesOpened", "release:" + event.args.epoch);
+});
+
+ponder.on("AddressBook:OperationConsumed", async ({ event, context }) => {
+  await context.db.insert(schema.completedOperation).values({
+    id: event.args.key, height: event.block.number, txHash: event.transaction.hash,
+  });
+  await logActivity(context, event, "AddressBook", "OperationConsumed", "operation:" + event.args.key);
+});
+
+const REFERENCE = keccak256(stringToHex(config.moduleKeys.referenceRegistry));
+ponder.on("AddressBook:ModuleSet", async ({ event, context }) => {
+  const { key, current } = event.args;
+  const row = { current, fromBlock: event.block.number, blockHash: event.block.hash };
+  await context.db.insert(schema.moduleSlot).values({ id: key, ...row }).onConflictDoUpdate(row);
+  await logActivity(context, event, "AddressBook", "ModuleSet", `module:${key}`);
+});
+
+async function activeReference(context: Context, address: Address) {
+  const slot = await context.db.find(schema.moduleSlot, { id: REFERENCE });
+  if (!slot) throw new Error("Missing reference history. Reindex from the AddressBook deployment block.");
+  return slot.current.toLowerCase() === address.toLowerCase();
+}
+
+const VALIDATED = 10;
+const EXPIRED = 11;
+const clockId = { id: "territory" };
+async function trackExpiry(context: Context, until: bigint) {
+  const scheduled = await context.db.find(schema.expiryClock, clockId);
+  if (!scheduled || until < scheduled.next) {
+    await context.db.insert(schema.expiryClock).values({ ...clockId, next: until }).onConflictDoUpdate({ next: until });
+  }
+}
+
+// Skip SQL scans and RPC calls on ordinary blocks. A renewal can leave an early
+// alarm. Recheck the stored status and date before expiring any row.
+ponder.on("RegistryClock:block", async ({ event, context }) => {
+  const scheduled = await context.db.find(schema.expiryClock, clockId);
+  if (!scheduled || event.block.timestamp <= scheduled.next) return;
+  const t = schema.territory;
+  const due = await context.db.sql.select({ id: t.id }).from(t)
+    .where(and(eq(t.status, VALIDATED), lt(t.validUntil, event.block.timestamp)));
+  for (const { id } of due) {
+    await context.db.update(t, { id }).set({ status: EXPIRED, updatedAt: event.block.timestamp });
+  }
+  const [following] = await context.db.sql.select({ until: t.validUntil }).from(t)
+    .where(eq(t.status, VALIDATED)).orderBy(asc(t.validUntil)).limit(1);
+  if (following) await context.db.update(schema.expiryClock, clockId).set({ next: following.until });
+  else await context.db.delete(schema.expiryClock, clockId);
+});
+
 // ---------------------------------------------------------------- refreshers
 
 async function refreshTerritory(context: Context, territoryId: bigint, block: Block) {
@@ -36,6 +100,7 @@ async function refreshTerritory(context: Context, territoryId: bigint, block: Bl
     functionName: "getTerritory",
     args: [territoryId],
   });
+  if (t.status === VALIDATED) await trackExpiry(context, BigInt(t.validUntil));
   const row = {
     proponentTokenId: t.proponentTokenId,
     status: t.status,
@@ -65,6 +130,12 @@ async function refreshVintage(context: Context, vintageId: bigint, block: Block,
     functionName: "getVintage",
     args: [vintageId],
   });
+  const decision = await context.client.readContract({
+    abi: context.contracts.VintageRegistry.abi,
+    address: context.contracts.VintageRegistry.address as Address,
+    functionName: "coverageDecision",
+    args: [vintageId],
+  });
   const retired = await context.client.readContract({
     abi: context.contracts.RetirementRegistry.abi,
     address: context.contracts.RetirementRegistry.address as Address,
@@ -87,6 +158,11 @@ async function refreshVintage(context: Context, vintageId: bigint, block: Block,
     correspondingAdjustment: v.correspondingAdjustment,
     token: v.token,
     monitoringReportHash: v.monitoringReportHash,
+    decisionRevision: decision.revision,
+    decisionBlock: decision.blockNumber,
+    decisionVvbTokenId: decision.vvbTokenId,
+    decisionBasis: decision.basisHash,
+    decisionKind: decision.kind,
     actualTonnes: v.actualTonnes,
     shortfallTonnes: v.shortfallTonnes,
     verifiedThrough: BigInt(v.verifiedThrough),
@@ -206,6 +282,7 @@ async function refreshVintageToken(context: Context, token: Address) {
     .insert(schema.vintageToken)
     .values({ id: token, vintageId: metadata.vintageId, territoryId: metadata.territoryId, ...row })
     .onConflictDoUpdate(row);
+  return metadata.vintageId;
 }
 
 const SETTINGS_ID = "registry";
@@ -239,10 +316,10 @@ ponder.on("ParticipantNFT:ProfileUpdated", async ({ event, context }) => {
 });
 
 ponder.on("ParticipantNFT:Transfer", async ({ event, context }) => {
-  // Mint is handled by ProfileCreated (emitted after Transfer in the same transaction).
+  // Mint is reflected by ProfileCreated but the Transfer remains part of the reconciliation history.
+  await logActivity(context, event, "ParticipantNFT", "Transfer", `profile:${event.args.tokenId}`);
   if (event.args.from === "0x0000000000000000000000000000000000000000") return;
   await context.db.update(schema.profile, { id: event.args.tokenId }).set({ owner: event.args.to });
-  await logActivity(context, event, "ParticipantNFT", "Transfer", `profile:${event.args.tokenId}`);
 });
 
 // ---------------------------------------------------------------- RoleRegistry
@@ -256,6 +333,7 @@ ponder.on("RoleRegistry:RoleStatusChanged", async ({ event, context }) => {
   await logActivity(context, event, "RoleRegistry", "RoleStatusChanged", `profile:${event.args.tokenId}`);
 });
 ponder.on("RoleRegistry:RoleDecisionReason", async ({ event, context }) => {
+  await logActivity(context, event, "RoleRegistry", "RoleDecisionReason", null);
   await refreshRole(context, event.args.tokenId, event.args.role, event.block, { reasonHash: event.args.reasonHash });
 });
 ponder.on("RoleRegistry:AccreditationApplied", async ({ event, context }) => {
@@ -267,21 +345,25 @@ ponder.on("RoleRegistry:AccreditationStatusChanged", async ({ event, context }) 
   await logActivity(context, event, "RoleRegistry", "AccreditationStatusChanged", `profile:${event.args.tokenId}`);
 });
 ponder.on("RoleRegistry:AccreditationDecisionReason", async ({ event, context }) => {
+  await logActivity(context, event, "RoleRegistry", "AccreditationDecisionReason", null);
   await refreshAccreditation(context, event.args.tokenId, event.args.standardId, event.block, { reasonHash: event.args.reasonHash });
 });
 
 // ---------------------------------------------------------------- Reference and standards
 
 ponder.on("ReferenceRegistry:DocumentTypeSet", async ({ event, context }) => {
+  if (!(await activeReference(context, event.log.address))) return;
   const row = { active: event.args.active, name: event.args.name };
   await context.db.insert(schema.documentType).values({ id: event.args.documentTypeId, ...row }).onConflictDoUpdate(row);
   await logActivity(context, event, "ReferenceRegistry", "DocumentTypeSet", null);
 });
 ponder.on("ReferenceRegistry:OnboardingDocumentTypesSet", async ({ event, context }) => {
+  if (!(await activeReference(context, event.log.address))) return;
   await patchSettings(context, { onboardingDocumentTypes: [...event.args.documentTypeIds] });
   await logActivity(context, event, "ReferenceRegistry", "OnboardingDocumentTypesSet", null);
 });
 ponder.on("ReferenceRegistry:StablecoinSet", async ({ event, context }) => {
+  if (!(await activeReference(context, event.log.address))) return;
   const [symbol, decimals] = await Promise.all([
     context.client.readContract({ abi: erc20Abi, address: event.args.token, functionName: "symbol" }),
     context.client.readContract({ abi: erc20Abi, address: event.args.token, functionName: "decimals" }),
@@ -291,10 +373,12 @@ ponder.on("ReferenceRegistry:StablecoinSet", async ({ event, context }) => {
   await logActivity(context, event, "ReferenceRegistry", "StablecoinSet", null);
 });
 ponder.on("ReferenceRegistry:TreasurySet", async ({ event, context }) => {
+  if (!(await activeReference(context, event.log.address))) return;
   await patchSettings(context, { treasury: event.args.current });
   await logActivity(context, event, "ReferenceRegistry", "TreasurySet", null);
 });
 ponder.on("ReferenceRegistry:IssuanceLeadTimeSet", async ({ event, context }) => {
+  if (!(await activeReference(context, event.log.address))) return;
   await patchSettings(context, { issuanceLeadTime: BigInt(event.args.leadTime) });
   await logActivity(context, event, "ReferenceRegistry", "IssuanceLeadTimeSet", null);
 });
@@ -378,9 +462,9 @@ ponder.on("VintageRegistry:ReportSubmitted", async ({ event, context }) => {
   await refreshVintage(context, event.args.vintageId, event.block, { reportUri: event.args.uri });
   await logActivity(context, event, "VintageRegistry", "ReportSubmitted", `vintage:${event.args.vintageId}`);
 });
-// The correction replaces the stored report hash with the hash of the VVB's reason, so the old report URI no longer matches.
+// The decision has its own basis. The monitoring submission keeps its original URI.
 ponder.on("VintageRegistry:VolumeCorrected", async ({ event, context }) => {
-  await refreshVintage(context, event.args.vintageId, event.block, { monitoringReportUri: null });
+  await refreshVintage(context, event.args.vintageId, event.block);
   await logActivity(context, event, "VintageRegistry", "VolumeCorrected", `vintage:${event.args.vintageId}`);
 });
 ponder.on("VintageRegistry:CreditingStartSet", async ({ event, context }) => {
@@ -411,6 +495,11 @@ ponder.on("IssuanceManager:VintageIssued", async ({ event, context }) => {
   await logActivity(context, event, "IssuanceManager", "VintageIssued", `vintage:${event.args.vintageId}`);
 });
 
+ponder.on("IssuanceManager:TerritoryNameSet", async ({ event, context }) => {
+  await context.db.update(schema.territory, { id: event.args.territoryId }).set({ name: event.args.name, updatedAt: event.block.timestamp });
+  await logActivity(context, event, "IssuanceManager", "TerritoryNameSet", `territory:${event.args.territoryId}`);
+});
+
 ponder.on("IssuanceManager:Reversal", async ({ event, context }) => {
   await context.db.insert(schema.reversal).values({
     id: event.id,
@@ -433,18 +522,33 @@ ponder.on("IssuanceManager:BufferReleased", async ({ event, context }) => {
 });
 
 ponder.on("VintageToken:Transfer", async ({ event, context }) => {
+  await logActivity(context, event, "VintageToken", "Transfer", null);
   const token = event.log.address;
   const zero = "0x0000000000000000000000000000000000000000";
   if (event.args.from !== zero) await setBalance(context, token, event.args.from);
   if (event.args.to !== zero) await setBalance(context, token, event.args.to);
-  if (event.args.from === zero || event.args.to === zero) await refreshVintageToken(context, token);
+  if (event.args.from === zero || event.args.to === zero) {
+    const id = await refreshVintageToken(context, token);
+    // A territory-wide reversal can reduce a locked series without a new vintage event.
+    if (event.args.to === zero) await refreshVintage(context, id, event.block);
+  }
 });
 
 ponder.on("VintageToken:BufferStatusChanged", async ({ event, context }) => {
+  await logActivity(context, event, "VintageToken", "BufferStatusChanged", null);
   await refreshVintageToken(context, event.log.address);
 });
 
 // ---------------------------------------------------------------- RetirementRegistry
+
+ponder.on("RetirementRegistry:BeneficiaryReviewed", async ({ event, context }) => {
+  const { retirementId, revision } = event.args;
+  await context.db.insert(schema.beneficiaryReview).values({
+    id: `${retirementId}:${revision}`, ...event.args,
+    blockNumber: event.block.number, txHash: event.transaction.hash,
+  });
+  await logActivity(context, event, "RetirementRegistry", "BeneficiaryReviewed", `retirement:${retirementId}`);
+});
 
 ponder.on("RetirementRegistry:Retired", async ({ event, context }) => {
   const r = await context.client.readContract({
@@ -496,7 +600,7 @@ ponder.on("OTCMarket:ForceCancelled", async ({ event, context }) => {
 // ---------------------------------------------------------------- SponsorshipPolicy
 
 ponder.on("SponsorshipPolicy:RuleSet", async ({ event, context }) => {
-  const row = { enabled: event.args.rule.enabled, role: event.args.rule.role, dailyLimit: event.args.rule.dailyLimit };
+  const row = { enabled: event.args.rule.enabled, role: event.args.rule.role, dailyLimit: BigInt(event.args.rule.dailyLimit) };
   await context.db
     .insert(schema.sponsorshipRule)
     .values({ id: `${event.args.target}:${event.args.selector}`, target: event.args.target, selector: event.args.selector, ...row })
@@ -508,3 +612,24 @@ ponder.on("SponsorshipPolicy:RelayerSet", async ({ event, context }) => {
   await context.db.insert(schema.relayer).values({ id: event.args.relayer, allowed: event.args.allowed }).onConflictDoUpdate({ allowed: event.args.allowed });
   await logActivity(context, event, "SponsorshipPolicy", "RelayerSet", null);
 });
+
+for (const name of ["OperationGranted", "AdmissionProposed", "OwnershipTransferStarted"] as const) {
+  ponder.on(`AddressBook:${name}`, async ({ event, context }) => {
+    await logActivity(context, event, "AddressBook", name, null);
+  });
+}
+for (const name of ["RegistryApproved", "AffiliationSet", "ReviewSourceSet", "ReviewSourceRevoked"] as const) {
+  ponder.on(`RetirementRegistry:${name}`, async ({ event, context }) => {
+    await logActivity(context, event, "RetirementRegistry", name, null);
+  });
+}
+for (const name of ["Sponsored", "UsageRecorded"] as const) {
+  ponder.on(`SponsorshipPolicy:${name}`, async ({ event, context }) => {
+    await logActivity(context, event, "SponsorshipPolicy", name, null);
+  });
+}
+for (const name of ["Approval", "ApprovalForAll"] as const) {
+  ponder.on(`ParticipantNFT:${name}`, async ({ event, context }) => {
+    await logActivity(context, event, "ParticipantNFT", name, null);
+  });
+}

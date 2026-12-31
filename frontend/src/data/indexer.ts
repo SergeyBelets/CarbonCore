@@ -1,13 +1,14 @@
-// Reads from the indexer GraphQL API. Every list in the UI comes from here (no ID enumeration).
-
-import { config, indexerStatusUrl, indexerUrl } from "../env.ts";
+// Read-only queries never trigger a transaction or an automatic re-submission.
+import { config, indexerStatusUrl, indexerUrl, network } from "../env.ts";
+import { t } from "../i18n/i18n.ts";
+import { checkedFetch, checkedJson } from "./http.ts";
 
 export async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-  const res = await fetch(indexerUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query, variables }) });
-  if (!res.ok) throw new Error(`Indexer answered ${res.status}: ${(await res.text()).slice(0, 500)}`);
-  const json = (await res.json()) as { data?: T; errors?: { message: string }[] };
-  if (json.errors?.length) throw new Error(`Indexer: ${json.errors.map((e) => e.message).join("; ")}`);
-  if (!json.data) throw new Error("Indexer returned no data");
+  const res = await checkedFetch(indexerUrl, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query, variables }),
+  });
+  const json = await checkedJson<{ data?: T; errors?: unknown[] }>(res);
+  if (json?.errors?.length || !json?.data) throw new Error(t("error.noData"));
   return json.data;
 }
 
@@ -15,18 +16,23 @@ export interface Page<T> {
   items: T[];
 }
 
-/// Waits until the indexer has processed `blockNumber`, so lists shown after a transaction include it.
+export async function indexedBlock(timeoutMs = 8000): Promise<bigint> {
+  const res = await checkedFetch(indexerStatusUrl, { cache: "no-store" }, timeoutMs);
+  const status = await checkedJson<Record<string, { id: number; block: { number: number } | null }>>(res);
+  const chains = Object.values(status ?? {});
+  const chain = chains[0];
+  const number = chain?.block?.number;
+  if (chains.length !== 1 || chain?.id !== network.chainId || number === undefined || !Number.isSafeInteger(number) || number < 0) {
+    throw new Error(t("error.noData"));
+  }
+  return BigInt(number);
+}
+
 export async function waitForIndexedBlock(blockNumber: bigint): Promise<void> {
   const deadline = Date.now() + config.frontend.indexerWaitSeconds * 1000;
-  for (;;) {
-    const res = await fetch(indexerStatusUrl);
-    if (!res.ok) throw new Error(`Indexer status answered ${res.status}: ${(await res.text()).slice(0, 500)}`);
-    const status = (await res.json()) as Record<string, { block: { number: number } | null }>;
-    const chains = Object.values(status);
-    if (chains.length !== 1) throw new Error(`Indexer reports ${chains.length} chains, expected 1`);
-    const indexed = chains[0]!.block?.number;
-    if (indexed !== undefined && BigInt(indexed) >= blockNumber) return;
-    if (Date.now() > deadline) throw new Error(`Indexer has not reached block ${blockNumber} within ${config.frontend.indexerWaitSeconds}s`);
-    await new Promise((r) => setTimeout(r, 1000));
+  while (Date.now() < deadline) {
+    if (await indexedBlock(Math.max(1, Math.min(8000, deadline - Date.now()))) >= blockNumber) return;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
+  throw new Error(t("error.indexWait"));
 }

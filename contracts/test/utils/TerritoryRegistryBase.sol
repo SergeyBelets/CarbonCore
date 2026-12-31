@@ -12,6 +12,7 @@ import {Roles} from "../../src/libraries/Roles.sol";
 import {ParticipantNFT} from "../../src/access/ParticipantNFT.sol";
 import {RoleRegistry} from "../../src/access/RoleRegistry.sol";
 import {ReferenceRegistry} from "../../src/registry/ReferenceRegistry.sol";
+import {ReferenceStore} from "../../src/registry/ReferenceStore.sol";
 import {StandardsRegistry} from "../../src/registry/StandardsRegistry.sol";
 import {InvoiceManager} from "../../src/billing/InvoiceManager.sol";
 import {TestStablecoin} from "./TestStablecoin.sol";
@@ -61,14 +62,18 @@ abstract contract TerritoryRegistryBase is Test {
     uint256 internal vvb2Token;
     uint256 internal vvbS2Token;
 
+    function _stubIssuance() internal pure virtual returns (bool) {
+        return true;
+    }
+
     function setUp() public virtual {
         (proponent, proponentPk) = makeAddrAndKey("proponent");
-        book = new AddressBook(admin);
+        book = new AddressBook(admin, true);
         forwarder = new ERC2771Forwarder("CarbonCoreForwarder");
         registry = new TerritoryRegistry(IAddressBook(address(book)), address(forwarder));
         nft = new ParticipantNFT(IAddressBook(address(book)), address(forwarder), "CarbonCore Participant", "CCP");
         roles = new RoleRegistry(IAddressBook(address(book)), address(forwarder));
-        refs = new ReferenceRegistry(IAddressBook(address(book)), address(forwarder));
+        refs = new ReferenceRegistry(IAddressBook(address(book)), address(forwarder), ReferenceStore(address(0)));
         standards = new StandardsRegistry(IAddressBook(address(book)), address(forwarder));
         invoices = new InvoiceManager(IAddressBook(address(book)), address(forwarder));
         usd = new TestStablecoin();
@@ -80,7 +85,7 @@ abstract contract TerritoryRegistryBase is Test {
         book.setModule(ModuleKeys.STANDARDS_REGISTRY, address(standards));
         book.setModule(ModuleKeys.TERRITORY_REGISTRY, address(registry));
         book.setModule(ModuleKeys.INVOICE_MANAGER, address(invoices));
-        book.setModule(ModuleKeys.ISSUANCE_MANAGER, issuanceManager);
+        if (_stubIssuance()) book.setModule(ModuleKeys.ISSUANCE_MANAGER, issuanceManager);
 
         refs.setTreasury(treasury);
         refs.setStablecoin(address(usd), true);
@@ -239,5 +244,55 @@ abstract contract TerritoryRegistryBase is Test {
 
     function _status(uint256 id) internal view returns (ITerritoryRegistry.TerritoryStatus) {
         return registry.statusOf(id);
+    }
+
+    bytes32 internal constant FORWARD_REQUEST_TYPEHASH = keccak256(
+        "ForwardRequest(address from,address to,uint256 value,uint256 gas,uint256 nonce,uint48 deadline,bytes data)"
+    );
+
+    function _domainSeparator() internal view returns (bytes32) {
+        (, string memory name, string memory version, uint256 chainId, address verifyingContract,,) =
+            forwarder.eip712Domain();
+        return keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256(bytes(name)),
+                keccak256(bytes(version)),
+                chainId,
+                verifyingContract
+            )
+        );
+    }
+
+    function _requestFor(uint256 signerPk, address from, address target, bytes memory data)
+        internal
+        view
+        returns (ERC2771Forwarder.ForwardRequestData memory req)
+    {
+        bytes32 domainSeparator = _domainSeparator();
+        uint48 deadline = uint48(block.timestamp + 1 hours);
+        bytes32 structHash = keccak256(
+            abi.encode(
+                FORWARD_REQUEST_TYPEHASH,
+                from,
+                target,
+                uint256(0),
+                uint256(500_000),
+                forwarder.nonces(from),
+                deadline,
+                keccak256(data)
+            )
+        );
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(signerPk, keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash)));
+        req = ERC2771Forwarder.ForwardRequestData({
+            from: from,
+            to: target,
+            value: 0,
+            gas: 500_000,
+            deadline: deadline,
+            data: data,
+            signature: abi.encodePacked(r, s, v)
+        });
     }
 }

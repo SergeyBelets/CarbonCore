@@ -68,7 +68,9 @@ Covered: tokens in circulation (owner, buyers, buffer, escrow) + retired tokens 
 
 `settleShortfall` runs once per VVB decision. If the waterfall does not cover the shortfall, the vintage stays in SHORTFALL. To settle again (for example after the owner buys tokens back), the VVB calls `correctVolume` again.
 
-Tokens can be traded and retired from ISSUED. Retirement of the whole vintage is blocked in SHORTFALL (`isRetirable`). The certificate page shows the current coverage of the vintage next to the permanent receipt.
+Tokens can be traded and retired from ISSUED. Retirement of the whole vintage is blocked in SHORTFALL (`isRetirable`). The certificate page shows the current coverage next to the permanent receipt. A correction can reduce the confirmed volume below the sum already retired. The historical retirements stand and any unresolved gap remains visible. An independent burn can reduce the gap to zero before the lock is lifted. The lock persists until settlement, a valid correction or explicit confirmation closes the state.
+
+The coverage decision records the applied revision, block, VVB, decision kind and basis hash. The initial version uses the report accepted at issuance. A pending monitoring report can never replace an applied decision. Monitoring verification cites the accepted report. Corrections cite their separate reason and preserve the monitoring submission. The initial verified-through date always refers to issuance.
 
 ### Period
 
@@ -114,6 +116,8 @@ The buffer is released once the validity term under which the vintage was issued
 
 Implementation rules (IssuanceManager / VintageToken):
 - Issued amount = tonnes x 1e18. Buffer = ceil(tonnes x bufferBps / 10000) whole tonnes, locked at the address of the territory owner at issuance; the rest is minted unlocked to the same address.
+- Token name = prefix from config + territory name + vintage year, e.g. "CarbonCore Río Plátano 2026"; "2026/2027" when the period spans two calendar years. Symbol = prefix + territory id + "-V" + ordinal.
+- The territory name is set by the territory's accredited VVB (`setTerritoryName`) after validation and is required for issuance. It is unique (ASCII case ignored) and frozen by the first issuance. Allowed: 1 to 64 bytes, Latin letters with precomposed diacritics, digits, single spaces and . , ' ( ) -
 - Locked buffer cannot be transferred, retired or burned except by IssuanceManager.
 - Reversal waterfall (shortfall settlement and VVB reversal), over the territory's issued vintages with the affected vintage first: 1) locked buffers; 2) unlocked tokens of the current territory owner; 3) the owner's tokens in OTC escrow (orders force-cancelled). Tokens already sold to others are never burned. Anything not recovered is reported as `unrecovered` in the Reversal event.
 - Shortfall settlement is callable by anyone; VVB reversal by the territory's current accredited VVB.
@@ -138,12 +142,14 @@ Implementation rules:
 - Caller needs the Buyer role on its participant NFT; the vintage must be issued and not in SHORTFALL.
 - Beneficiary and purpose are required. The beneficiary is stored on-chain as a string: an organisation name only, never personal data.
 - The record keeps the corresponding-adjustment flag of the vintage at the moment of retirement.
+- Name review is an independent annotation. A receipt begins at revision 0 with DECLARED. The current accredited territory VVB may confirm the declaration, publish a corrected organisation or flag a dispute. The original holder, the current holder of the participant profile and the proponent wallet cannot review it. Each successful review needs the current revision and a nonzero hash identifying the source record with its version. The history remains in BeneficiaryReviewed events. These controls do not establish organisational independence or the truth of an external document.
 
 ## 8. Sponsorship (`SponsorshipPolicy`)
 
 - Admin sets per-function rules: enabled, required role (0 = any participant profile), daily limit.
 - The limit counts per participant profile per UTC day.
-- Only relayers on the Admin allowlist record usage; a call that is not sponsored reverts.
+- Only an allowlisted relayer can call executeSponsored. The policy checks the active address, profile owner, rule, role and quota before passing the signed request to the trusted forwarder. Any revert rolls back usage, nonce and logs.
+- The result is associated with the exact signed request. Sponsored execution emits a single transaction hash. Recovery reads the matching event from the recorded block. Daily limits are per target, selector and profile. Disabled rules and role denials carry no promised reset time.
 
 ## Invariants
 

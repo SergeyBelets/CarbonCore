@@ -3,14 +3,19 @@
     "type": "constructor",
     "inputs": [
       {
-        "name": "addressBook_",
+        "name": "book",
         "type": "address",
         "internalType": "contract IAddressBook"
       },
       {
-        "name": "trustedForwarder",
+        "name": "forwarder",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "existing",
+        "type": "address",
+        "internalType": "contract ReferenceStore"
       }
     ],
     "stateMutability": "nonpayable"
@@ -193,6 +198,19 @@
   },
   {
     "type": "function",
+    "name": "store",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract ReferenceStore"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "treasury",
     "inputs": [],
     "outputs": [
@@ -348,6 +366,11 @@
         "internalType": "address"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "ReleasePaused",
+    "inputs": []
   },
   {
     "type": "error",

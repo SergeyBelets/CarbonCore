@@ -22,18 +22,22 @@ abstract contract VintageRegistryBase is TerritoryRegistryBase {
 
     VintageRegistry internal vintages;
 
+    function _stubRetirement() internal pure virtual returns (bool) {
+        return true;
+    }
+
     function setUp() public virtual override {
         super.setUp();
         vintages = new VintageRegistry(IAddressBook(address(book)), address(forwarder));
         vm.startPrank(admin);
         book.setModule(ModuleKeys.VINTAGE_REGISTRY, address(vintages));
-        book.setModule(ModuleKeys.RETIREMENT_REGISTRY, retirement);
+        if (_stubRetirement()) book.setModule(ModuleKeys.RETIREMENT_REGISTRY, retirement);
         vm.stopPrank();
         _mockLiability(TONNES * 1e18, 0);
     }
 
     /// @dev Validated territory with a 3-year term starting now.
-    function _validatedFor(ITerritoryRegistry.Article6Mode mode) internal returns (uint256 id) {
+    function _validatedFor(ITerritoryRegistry.Article6Mode mode) internal virtual returns (uint256 id) {
         id = _toUnderValidation();
         vm.prank(vvb);
         registry.validate(id, METHOD_S1, mode, uint64(block.timestamp) + TERM, true, HASH);

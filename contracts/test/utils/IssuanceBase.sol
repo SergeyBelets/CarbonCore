@@ -13,12 +13,16 @@ import {ModuleKeys} from "../../src/libraries/ModuleKeys.sol";
 /// @dev Same fixture as VintageRegistryBase, but ISSUANCE_MANAGER is the real IssuanceManager.
 abstract contract IssuanceBase is VintageRegistryBase {
     uint256 internal constant T = 1e18;
-    string internal constant NAME_PREFIX = "Test Territory ";
+    string internal constant NAME_PREFIX = "Test";
     string internal constant SYMBOL_PREFIX = "TT";
 
     VintageToken internal tokenImpl;
     IssuanceManager internal issuance;
     address internal buyer = makeAddr("buyer");
+
+    function _stubIssuance() internal pure override returns (bool) {
+        return false;
+    }
 
     function setUp() public virtual override {
         super.setUp();
@@ -30,6 +34,13 @@ abstract contract IssuanceBase is VintageRegistryBase {
         book.setModule(ModuleKeys.ISSUANCE_MANAGER, address(issuance));
         vm.stopPrank();
         issuanceManager = address(issuance);
+    }
+
+    /// @dev Validated territory named "Area <id>".
+    function _validatedFor(ITerritoryRegistry.Article6Mode mode) internal virtual override returns (uint256 id) {
+        id = super._validatedFor(mode);
+        vm.prank(vvb);
+        issuance.setTerritoryName(id, string.concat("Area ", vm.toString(id)));
     }
 
     /// @dev Authorized (and attested for 6.x) vintage on territory `id`, period starting at `start`.

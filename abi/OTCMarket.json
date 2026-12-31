@@ -1007,6 +1007,11 @@
   },
   {
     "type": "error",
+    "name": "ReleasePaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "RfqClosed",
     "inputs": [
       {

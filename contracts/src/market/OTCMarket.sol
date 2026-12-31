@@ -42,7 +42,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IOTCMarket
-    function createOrder(OrderParams calldata params) external nonReentrant returns (uint256 orderId) {
+    function createOrder(OrderParams calldata params) external whenOpen nonReentrant returns (uint256 orderId) {
         if (params.kind == OrderKind.RFQ) revert InvalidKind();
         orderId = _create(params, 0);
     }
@@ -50,6 +50,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     /// @inheritdoc IOTCMarket
     function createOrderWithPermit(OrderParams calldata params, uint256 deadline, uint8 v, bytes32 r, bytes32 s)
         external
+        whenOpen
         nonReentrant
         returns (uint256 orderId)
     {
@@ -67,7 +68,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
         Settlement settlement,
         address stablecoin,
         uint256 pricePerToken
-    ) external nonReentrant returns (uint256 orderId) {
+    ) external whenOpen nonReentrant returns (uint256 orderId) {
         Rfq storage q = _rfq(rfqId);
         if (!q.open) revert RfqClosed(rfqId);
         if (q.vintageToken != address(0) && q.vintageToken != vintageToken) {
@@ -90,7 +91,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IOTCMarket
-    function cancel(uint256 orderId) external nonReentrant {
+    function cancel(uint256 orderId) external whenOpen nonReentrant {
         Order storage o = _order(orderId);
         _requireStatus(orderId, o, OrderStatus.OPEN);
         _requireSeller(orderId, o);
@@ -101,7 +102,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IOTCMarket
-    function confirmFiatSettlement(uint256 orderId) external nonReentrant {
+    function confirmFiatSettlement(uint256 orderId) external whenOpen nonReentrant {
         Order storage o = _order(orderId);
         _requireStatus(orderId, o, OrderStatus.FIAT_PENDING);
         _requireSeller(orderId, o);
@@ -116,7 +117,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IOTCMarket
-    function rejectFiatSettlement(uint256 orderId) external {
+    function rejectFiatSettlement(uint256 orderId) external whenOpen {
         Order storage o = _order(orderId);
         _requireStatus(orderId, o, OrderStatus.FIAT_PENDING);
         _requireSeller(orderId, o);
@@ -134,9 +135,11 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     /// @inheritdoc IOTCMarket
     function createRfq(uint256 buyerTokenId, address vintageToken, uint256 amount, bytes32 detailsHash)
         external
+        whenOpen
         returns (uint256 rfqId)
     {
         _requireTokenOwner(buyerTokenId);
+        _consumeOperation(buyerTokenId);
         _requireRole(buyerTokenId, Roles.BUYER);
         if (vintageToken != address(0)) _requireVintageToken(vintageToken);
         if (amount == 0) revert ZeroAmount();
@@ -155,7 +158,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IOTCMarket
-    function closeRfq(uint256 rfqId) external {
+    function closeRfq(uint256 rfqId) external whenOpen {
         Rfq storage q = _rfq(rfqId);
         if (_msgSender() != q.buyer) revert NotRfqBuyer(rfqId, _msgSender());
         if (!q.open) revert RfqClosed(rfqId);
@@ -163,10 +166,11 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IOTCMarket
-    function fill(uint256 orderId, uint256 buyerTokenId, uint256 amount) external nonReentrant {
+    function fill(uint256 orderId, uint256 buyerTokenId, uint256 amount) external whenOpen nonReentrant {
         Order storage o = _order(orderId);
         _requireStatus(orderId, o, OrderStatus.OPEN);
         _requireTokenOwner(buyerTokenId);
+        _consumeOperation(buyerTokenId);
         _requireRole(buyerTokenId, Roles.BUYER);
         if (amount == 0) revert ZeroAmount();
         if (amount > o.amount) revert AmountExceedsOrder(amount, o.amount);
@@ -205,6 +209,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
     /// @inheritdoc IOTCMarket
     function forceCancelForReversal(address vintageToken, address seller, uint256 maxAmount)
         external
+        whenOpen
         nonReentrant
         returns (uint256 returned)
     {
@@ -254,6 +259,7 @@ contract OTCMarket is IOTCMarket, ModuleBase, ReentrancyGuardTransient {
 
     function _create(OrderParams memory p, uint256 rfqId) private returns (uint256 orderId) {
         _requireTokenOwner(p.sellerTokenId);
+        _consumeOperation(p.sellerTokenId);
         IRoleRegistry roles = _roleRegistry();
         if (!roles.hasRole(p.sellerTokenId, Roles.PROPONENT) && !roles.hasRole(p.sellerTokenId, Roles.BUYER)) {
             revert MissingRole(p.sellerTokenId, Roles.BUYER);

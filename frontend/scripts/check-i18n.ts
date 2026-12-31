@@ -23,7 +23,7 @@ const files: string[] = [];
   }
 })(src);
 
-const prefixes = /^(action|admin|certificate|col|doc|empty|error|expert|explorer|form|guard|home|nav|otc|profile|proponent|retire|role|territory|tx|vintage|vvb|wallet)\./;
+const prefixes = /^(action|admin|certificate|col|doc|empty|error|expert|explorer|form|guard|home|nav|otc|profile|proponent|read|retire|role|territory|tx|vintage|vvb|wallet)\./;
 const contractAbis: Record<string, readonly { type: string; name?: string; inputs?: readonly { name: string; components?: readonly { name: string }[] }[] }[]> = {
   participantNft: abis.ParticipantNFTAbi, roleRegistry: abis.RoleRegistryAbi, referenceRegistry: abis.ReferenceRegistryAbi,
   standardsRegistry: abis.StandardsRegistryAbi, territoryRegistry: abis.TerritoryRegistryAbi, vintageRegistry: abis.VintageRegistryAbi,

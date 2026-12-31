@@ -5,6 +5,7 @@ import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {IssuanceBase} from "../utils/IssuanceBase.sol";
+import {VintageRegistryBase} from "../utils/VintageRegistryBase.sol";
 import {IIssuanceManager} from "../../src/interfaces/IIssuanceManager.sol";
 import {IVintageToken} from "../../src/interfaces/IVintageToken.sol";
 import {IVintageRegistry} from "../../src/interfaces/IVintageRegistry.sol";
@@ -33,7 +34,7 @@ contract IssuanceManagerTest is IssuanceBase {
 
         assertEq(address(token), predicted);
         assertEq(IERC20Metadata(address(token)).decimals(), 18);
-        assertEq(IERC20Metadata(address(token)).name(), "Test Territory 1 Vintage 1");
+        assertEq(IERC20Metadata(address(token)).name(), "Test Area 1 1970/1971");
         assertEq(IERC20Metadata(address(token)).symbol(), "TT1-V1");
         assertEq(token.totalSupply(), 1_000 * T);
         assertEq(token.balanceOf(proponent), 1_000 * T);
@@ -289,7 +290,7 @@ contract IssuanceManagerTest is IssuanceBase {
         vm.warp(start + YEAR - LEAD);
         uint256 v2 = _authorized(id, start + YEAR, 1_000, 1_000, NONE);
         IVintageToken t2 = _issue(v2);
-        assertEq(IERC20Metadata(address(t2)).name(), "Test Territory 1 Vintage 2");
+        assertEq(IERC20Metadata(address(t2)).name(), "Test Area 1 1971/1972");
 
         _verify(v2, 850); // 150 t: 100 from v2 buffer, 50 from v1 buffer
         vm.expectEmit(address(issuance));
@@ -444,5 +445,113 @@ contract IssuanceManagerTest is IssuanceBase {
         issuance.settleShortfall(v2);
         assertEq(t1.balanceOf(proponent), 80 * T);
         assertEq(uint256(t1.bufferStatus()), uint256(IVintageToken.BufferStatus.CANCELLED));
+    }
+
+    // ------------------------------------------------------------------
+    // Territory name
+    // ------------------------------------------------------------------
+
+    function test_name_calendarYear() public {
+        vm.warp(1_798_588_800); // 2026-12-30
+        uint256 id = _validatedFor(NONE);
+        vm.startPrank(vvb);
+        issuance.setTerritoryName(id, unicode"Río Plátano");
+        vintages.setCreditingStart(id, 1_767_225_600, HASH);
+        vm.stopPrank();
+        IVintageToken token = _issue(_authorized(id, 1_767_225_600, 10, 0, NONE));
+        assertEq(IERC20Metadata(address(token)).name(), unicode"Test Río Plátano 2026");
+        vm.warp(1_798_761_601);
+        token = _issue(_authorized(id, 1_798_761_600, 10, 0, NONE));
+        assertEq(IERC20Metadata(address(token)).name(), unicode"Test Río Plátano 2027");
+    }
+
+    /// @dev Leap year 2028, period from 00:00:01 on 1 January: ends on 31 December, the next one spans two years.
+    function test_name_labelsOfOneTerritoryNeverRepeat() public {
+        uint64 start = 1_830_297_601;
+        vm.warp(start - 1);
+        uint256 id = _validatedFor(NONE);
+        IVintageToken t1 = _issue(_authorized(id, start, 10, 0, NONE));
+        IVintageToken t2 = _issue(_authorized(id, start + YEAR, 10, 0, NONE));
+        assertEq(IERC20Metadata(address(t1)).name(), "Test Area 1 2028");
+        assertEq(IERC20Metadata(address(t2)).name(), "Test Area 1 2028/2029");
+    }
+
+    function test_name_requiredAndFrozen() public {
+        uint256 id = VintageRegistryBase._validatedFor(NONE); // no name
+        uint256 vintageId = _authorized(id, _firstStart(id), 10, 0, NONE);
+        vm.prank(proponent);
+        vm.expectRevert(abi.encodeWithSelector(IIssuanceManager.TerritoryNameNotSet.selector, id));
+        issuance.issue(vintageId);
+
+        vm.startPrank(vvb);
+        issuance.setTerritoryName(id, "First");
+        vm.expectEmit(address(issuance));
+        emit IIssuanceManager.TerritoryNameSet(id, vvbToken, "Second");
+        issuance.setTerritoryName(id, "Second"); // can be corrected before the first issuance
+        vm.stopPrank();
+        _issue(vintageId);
+        assertEq(issuance.territoryNameOf(id), "Second");
+        vm.prank(vvb);
+        vm.expectRevert(abi.encodeWithSelector(IIssuanceManager.TerritoryNameFrozen.selector, id));
+        issuance.setTerritoryName(id, "Third");
+    }
+
+    function test_name_unique() public {
+        uint256 a = _validatedFor(NONE);
+        uint256 b = _validatedFor(NONE);
+        vm.startPrank(vvb);
+        issuance.setTerritoryName(a, "Agua Caliente");
+        vm.expectRevert(abi.encodeWithSelector(IIssuanceManager.TerritoryNameTaken.selector, a));
+        issuance.setTerritoryName(b, "agua CALIENTE");
+        issuance.setTerritoryName(a, "AGUA CALIENTE"); // own name, other case
+        issuance.setTerritoryName(a, "Agua Fria");
+        issuance.setTerritoryName(b, "Agua Caliente"); // released by the change
+        vm.stopPrank();
+    }
+
+    function test_name_onlyVvbOfValidatedTerritory() public {
+        uint256 id = _validatedFor(NONE);
+        address[3] memory others = [proponent, admin, vvb2];
+        for (uint256 i; i < others.length; ++i) {
+            vm.prank(others[i]);
+            vm.expectRevert(abi.encodeWithSelector(IIssuanceManager.NotTerritoryVvb.selector, id, others[i]));
+            issuance.setTerritoryName(id, "Other");
+        }
+        uint256 pending = _toUnderValidation();
+        vm.prank(vvb);
+        vm.expectRevert(abi.encodeWithSelector(IIssuanceManager.TerritoryNotValidated.selector, pending));
+        issuance.setTerritoryName(pending, "Pending");
+    }
+
+    function test_name_alphabet() public {
+        uint256 id = _validatedFor(NONE);
+        string memory max = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl"; // 64
+        string[4] memory valid = [unicode"Ñandú-Šumava (N. 1)", "O'Higgins, Lote 7", "A", max];
+        vm.startPrank(vvb);
+        for (uint256 i; i < valid.length; ++i) {
+            issuance.setTerritoryName(id, valid[i]);
+            assertEq(issuance.territoryNameOf(id), valid[i]);
+        }
+        bytes[14] memory invalid = [
+            bytes(""),
+            " Lead",
+            "Trail ",
+            "Two  spaces",
+            bytes.concat(bytes(max), "m"), // 65 bytes
+            bytes(unicode"Агуа"), // Cyrillic
+            hex"41cc81", // combining accent
+            hex"e2808b41", // zero-width space
+            hex"41c3", // cut UTF-8
+            hex"c341", // broken UTF-8
+            hex"c397", // multiplication sign
+            "Line\nbreak",
+            "<b>",
+            "A/2026"
+        ];
+        for (uint256 i; i < invalid.length; ++i) {
+            vm.expectRevert(IIssuanceManager.InvalidTerritoryName.selector);
+            issuance.setTerritoryName(id, string(invalid[i]));
+        }
+        vm.stopPrank();
     }
 }

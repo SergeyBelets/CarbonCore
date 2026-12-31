@@ -134,6 +134,7 @@ export const vvbPage: PageRender = async (root) => {
     section("vvb.vintages",
       table([t("col.id"), t("col.territory"), t("col.status"), t("col.period"), t("col.tonnes")], vintages.map((v) => [link(`#/vintage/${v.id}`, `#${v.id}`), `#${v.territoryId}`, badge("vintage", v.status), `${utcDate(v.periodStart)} – ${utcDate(v.periodEnd)}`, v.tonnes]), t("empty.vintages")),
       actions(
+        act("issuanceManager", "setTerritoryName", "action.setTerritoryName", {}, { onDone: reload }),
         act("vintageRegistry", "setCreditingStart", "action.setCreditingStart", { creditingStart: { kind: "date" }, basisHash: doc }, { onDone: reload }),
         act("vintageRegistry", "startVerification", "action.startVerification", {}, { onDone: reload }),
         act("vintageRegistry", "requestRevision", "action.requestVintageRevision", { commentHash: doc }, { onDone: reload }),
@@ -143,6 +144,12 @@ export const vvbPage: PageRender = async (root) => {
         act("vintageRegistry", "verifyMonitoring", "action.verifyMonitoring", {}, { onDone: reload }),
         act("vintageRegistry", "correctVolume", "action.correctVolume", { reasonHash: doc }, { onDone: reload }),
         act("issuanceManager", "reverse", "action.reverse", { reasonHash: doc }, { onDone: reload }),
+      )),
+    section("vvb.beneficiary",
+      h("p", { class: "muted" }, t("vvb.nameHelp")),
+      actions(
+        act("retirementRegistry", "reviewBeneficiary", "action.reviewBeneficiary", {}, { onDone: reload }),
+        act("retirementRegistry", "disputeBeneficiary", "action.disputeBeneficiary", {}, { onDone: reload }),
       )),
   );
 };

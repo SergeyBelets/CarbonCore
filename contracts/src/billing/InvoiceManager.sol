@@ -43,6 +43,7 @@ contract InvoiceManager is IInvoiceManager, ModuleBase, ReentrancyGuardTransient
     /// @inheritdoc IInvoiceManager
     function issueOnboardingInvoice(uint256 territoryId, address stablecoin, uint256 amount, bytes32 documentHash)
         external
+        whenOpen
         onlyAdmin
         returns (uint256 invoiceId)
     {
@@ -71,8 +72,9 @@ contract InvoiceManager is IInvoiceManager, ModuleBase, ReentrancyGuardTransient
         address stablecoin,
         uint256 amount,
         bytes32 documentHash
-    ) external returns (uint256 invoiceId) {
+    ) external whenOpen returns (uint256 invoiceId) {
         _requireTokenOwner(expertTokenId);
+        _consumeOperation(expertTokenId);
         if (!_roleRegistry().hasRole(expertTokenId, Roles.EXPERT)) revert MissingRole(expertTokenId, Roles.EXPERT);
         _participantNft().ownerOf(payerTokenId); // reverts for a nonexistent payer profile
         if (territoryId != 0) _territoryRegistry().statusOf(territoryId); // reverts for an unknown territory
@@ -86,10 +88,11 @@ contract InvoiceManager is IInvoiceManager, ModuleBase, ReentrancyGuardTransient
     // ------------------------------------------------------------------
 
     /// @inheritdoc IInvoiceManager
-    function payWithStablecoin(uint256 invoiceId, uint256 amount) external nonReentrant {
+    function payWithStablecoin(uint256 invoiceId, uint256 amount) external whenOpen nonReentrant {
         Invoice storage inv = _invoice(invoiceId);
         _requireStatus(invoiceId, inv, InvoiceStatus.ISSUED);
         address payer = _requirePayer(invoiceId, inv);
+        _consumeOperation(inv.payerTokenId);
         if (amount == 0) revert ZeroAmount();
 
         address recipient = inv.kind == InvoiceKind.ONBOARDING
@@ -111,10 +114,11 @@ contract InvoiceManager is IInvoiceManager, ModuleBase, ReentrancyGuardTransient
     }
 
     /// @inheritdoc IInvoiceManager
-    function claimFiatPayment(uint256 invoiceId, bytes32 proofHash) external {
+    function claimFiatPayment(uint256 invoiceId, bytes32 proofHash) external whenOpen {
         Invoice storage inv = _invoice(invoiceId);
         _requireStatus(invoiceId, inv, InvoiceStatus.ISSUED);
         _requirePayer(invoiceId, inv);
+        _consumeOperation(inv.payerTokenId);
         if (proofHash == bytes32(0)) revert EmptyHash();
         _setStatus(invoiceId, inv, InvoiceStatus.PAYMENT_CLAIMED);
         emit FiatPaymentClaimed(invoiceId, proofHash);
@@ -122,7 +126,7 @@ contract InvoiceManager is IInvoiceManager, ModuleBase, ReentrancyGuardTransient
     }
 
     /// @inheritdoc IInvoiceManager
-    function confirmPayment(uint256 invoiceId) external {
+    function confirmPayment(uint256 invoiceId) external whenOpen {
         Invoice storage inv = _invoice(invoiceId);
         _requireStatus(invoiceId, inv, InvoiceStatus.PAYMENT_CLAIMED);
         _requireIssuer(invoiceId, inv);
@@ -131,7 +135,7 @@ contract InvoiceManager is IInvoiceManager, ModuleBase, ReentrancyGuardTransient
     }
 
     /// @inheritdoc IInvoiceManager
-    function rejectPaymentClaim(uint256 invoiceId, bytes32 reasonHash) external {
+    function rejectPaymentClaim(uint256 invoiceId, bytes32 reasonHash) external whenOpen {
         Invoice storage inv = _invoice(invoiceId);
         _requireStatus(invoiceId, inv, InvoiceStatus.PAYMENT_CLAIMED);
         _requireIssuer(invoiceId, inv);
@@ -146,7 +150,7 @@ contract InvoiceManager is IInvoiceManager, ModuleBase, ReentrancyGuardTransient
     // ------------------------------------------------------------------
 
     /// @inheritdoc IInvoiceManager
-    function cancelInvoice(uint256 invoiceId) external {
+    function cancelInvoice(uint256 invoiceId) external whenOpen {
         Invoice storage inv = _invoice(invoiceId);
         if (inv.kind == InvoiceKind.ONBOARDING) revert OnboardingCancelOnlyByWithdrawal(invoiceId);
         _requireStatus(invoiceId, inv, InvoiceStatus.ISSUED);
@@ -156,7 +160,7 @@ contract InvoiceManager is IInvoiceManager, ModuleBase, ReentrancyGuardTransient
     }
 
     /// @inheritdoc IInvoiceManager
-    function cancelOnboardingInvoice(uint256 territoryId) external {
+    function cancelOnboardingInvoice(uint256 territoryId) external whenOpen {
         _requireModule(ModuleKeys.TERRITORY_REGISTRY);
         uint256 invoiceId = _storage().onboardingInvoiceOf[territoryId];
         if (invoiceId == 0) revert NoOpenOnboardingInvoice(territoryId);

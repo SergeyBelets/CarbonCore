@@ -69,7 +69,7 @@ contract VintageToken is IVintageToken, ERC20PermitUpgradeable, ModuleBase {
     }
 
     /// @inheritdoc IVintageToken
-    function releaseBuffer() external {
+    function releaseBuffer() external whenOpen {
         _requireModule(ModuleKeys.ISSUANCE_MANAGER);
         VintageTokenStorage storage $ = _storage();
         if ($.bufferStatus != BufferStatus.LOCKED) revert InvalidBufferStatus($.bufferStatus);

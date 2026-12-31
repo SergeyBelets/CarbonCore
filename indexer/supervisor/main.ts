@@ -1,7 +1,7 @@
 // On-demand indexer: Ponder runs only while the site is used, so idle hours cost no RPC credits.
 //
 // Listens on the public indexer port. The first request starts `ponder start` on config.indexer.ponderPort;
-// requests wait until Ponder reports /ready (caught up with the chain), then are proxied to it. After
+// requests wait for the local index to reach a canonical chain checkpoint. After
 // config.indexer.idleStopMinutes without requests Ponder is stopped; the next request wakes it again and it
 // resumes from its last checkpoint in Postgres.
 //
@@ -14,7 +14,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { config, required } from "../../config/config.js";
+import { createPublicClient, http } from "viem";
+import { checkpoint } from "./checkpoint.ts";
+import { config, required, selectNetwork } from "../../config/config.js";
 
 const indexerDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The ponder CLI, resolved like an import of "ponder" from this file (npm workspaces hoist it to the root).
@@ -51,7 +53,7 @@ function hashInputs(): string {
     if (statSync(path).isDirectory()) for (const name of readdirSync(path).sort()) walk(join(path, name));
     else files.push(path);
   };
-  for (const path of ["config/config.js", "config/deployments.json", "abi", "indexer/ponder.config.ts", "indexer/ponder.schema.ts", "indexer/src", "indexer/package.json"]) {
+  for (const path of ["config/config.js", "config/deployments.json", "abi", "shared/packet.ts", "indexer/ponder.config.ts", "indexer/ponder.schema.ts", "indexer/src", "indexer/package.json"]) {
     walk(join(repo, path));
   }
   const hash = createHash("sha256");
@@ -74,15 +76,18 @@ let child: ChildProcess | null = null;
 let ready: Promise<void> | null = null;
 let lastRequest = Date.now();
 let inFlight = 0;
-let isReady = false; // Ponder is running and has reported /ready
+let isReady = false; // Initial chain and release checkpoint succeeded
 
-async function ponderReady(): Promise<boolean> {
-  try {
-    const res = await fetch(`http://127.0.0.1:${ponderPort}/ready`);
-    return res.status === 200;
-  } catch {
-    return false; // not listening yet
-  }
+const network = selectNetwork(networkName);
+const client = createPublicClient({
+  transport: http(required(process.env[network.indexerRpcUrlEnv], network.indexerRpcUrlEnv), { timeout: 6000, retryCount: 0 }),
+  cacheTime: 0,
+});
+const check = () => checkpoint(client, network.deployment, "http://127.0.0.1:" + ponderPort);
+let latest: Promise<boolean> | undefined;
+function current() {
+  latest ??= check()().finally(() => { latest = undefined; });
+  return latest;
 }
 
 /// Starts Ponder if it is not running and resolves once it is ready; rejects only if Ponder exits.
@@ -90,7 +95,7 @@ async function ponderReady(): Promise<boolean> {
 function wake(): Promise<void> {
   if (ready) return ready;
   log(`starting ponder (schema ${schema}, port ${ponderPort})`);
-  const proc = spawn(process.execPath, [ponderCli, "start", "--schema", schema, "--port", String(ponderPort)], {
+  const proc = spawn(process.execPath, [ponderCli, "start", "--hostname", "127.0.0.1", "--schema", schema, "--port", String(ponderPort)], {
     cwd: indexerDir,
     stdio: "inherit",
     env: process.env,
@@ -117,6 +122,7 @@ function wake(): Promise<void> {
     });
   });
   exited.catch(() => {}); // observed through `ready`
+  const ponderReady = check();
   ready = (async () => {
     while (!(await Promise.race([ponderReady(), exited]))) {
       await new Promise((r) => setTimeout(r, 1000));
@@ -197,7 +203,14 @@ const server = createServer((req, res) => {
     if (fromSite) lastRequest = Date.now();
   });
   waitReady().then(
-    () => proxy(req, res),
+    async () => {
+      if (req.url?.split("?")[0]?.replace(/\/+$/, "") === "/ready") {
+        const ok = await current();
+        res.writeHead(ok ? 200 : 503, { "content-type": "application/json", "cache-control": "no-store",
+          "access-control-allow-origin": "*" });
+        res.end(JSON.stringify({ ready: ok }));
+      } else proxy(req, res);
+    },
     (e: Error) => {
       res.writeHead(503, { "content-type": "text/plain", "access-control-allow-origin": "*" });
       res.end(`Indexer unavailable: ${e.message}`);

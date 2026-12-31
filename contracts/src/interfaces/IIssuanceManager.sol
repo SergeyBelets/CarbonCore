@@ -19,6 +19,11 @@ interface IIssuanceManager {
     error ZeroTonnes();
     error EmptyHash();
     error NothingIssued(uint256 territoryId);
+    error TerritoryNotValidated(uint256 territoryId);
+    error TerritoryNameNotSet(uint256 territoryId);
+    error TerritoryNameFrozen(uint256 territoryId);
+    error TerritoryNameTaken(uint256 territoryId);
+    error InvalidTerritoryName();
 
     event VintageIssued(
         uint256 indexed vintageId,
@@ -39,9 +44,19 @@ interface IIssuanceManager {
         uint256 unrecovered,
         bytes32 reasonHash
     );
+    event TerritoryNameSet(uint256 indexed territoryId, uint256 indexed vvbTokenId, string name);
     event BufferReleased(uint256 indexed vintageId, address indexed holder, uint256 amount);
 
-    /// @notice Proponent: issues an AUTHORIZED (no Article 6) or ART6_ATTESTED vintage.
+    /// @notice Territory VVB: name of the territory in the names of its tokens, e.g. unicode"Río Plátano".
+    ///         The territory must have been validated. The name is unique among territories (ASCII letter case
+    ///         is ignored) and can be changed only until the first issuance of the territory.
+    ///         1 to 64 bytes: ASCII letters and digits, Latin letters U+00C0-U+017F (precomposed), and
+    ///         . , ' ( ) - and single spaces inside the name.
+    function setTerritoryName(uint256 territoryId, string calldata name) external;
+
+    /// @notice Proponent: issues an AUTHORIZED (no Article 6) or ART6_ATTESTED vintage. The territory name must
+    ///         be set. Token name = prefix + territory name + year of the period ("2026/2027" when the period
+    ///         spans two calendar years).
     function issue(uint256 vintageId) external returns (address token);
 
     /// @notice Anyone: reverses the shortfall of a SHORTFALL vintage and marks it settled (-> VERIFIED).
@@ -53,6 +68,9 @@ interface IIssuanceManager {
     /// @notice Anyone: releases the locked buffer of a VERIFIED vintage once the validity term under
     ///         which it was issued has ended.
     function releaseBuffer(uint256 vintageId) external;
+
+    /// @notice Empty until the VVB has set it.
+    function territoryNameOf(uint256 territoryId) external view returns (string memory);
 
     function tokenOf(uint256 vintageId) external view returns (address);
 

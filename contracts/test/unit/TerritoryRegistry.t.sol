@@ -229,7 +229,7 @@ contract TerritoryRegistryTest is TerritoryRegistryBase {
     }
 
     function test_moduleNotSet_reverts() public {
-        AddressBook emptyBook = new AddressBook(admin);
+        AddressBook emptyBook = new AddressBook(admin, true);
         TerritoryRegistry bare = new TerritoryRegistry(IAddressBook(address(emptyBook)), address(forwarder));
         vm.prank(proponent);
         vm.expectRevert(abi.encodeWithSelector(IAddressBook.ModuleNotSet.selector, ModuleKeys.PARTICIPANT_NFT));

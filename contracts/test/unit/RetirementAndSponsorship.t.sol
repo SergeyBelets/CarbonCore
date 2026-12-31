@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity 0.8.33;
 
+import {ERC2771Forwarder} from "@openzeppelin/contracts/metatx/ERC2771Forwarder.sol";
+import {IParticipantNFT} from "../../src/interfaces/IParticipantNFT.sol";
 import {IERC721Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {MarketBase} from "../utils/MarketBase.sol";
 import {IRetirementRegistry} from "../../src/interfaces/IRetirementRegistry.sol";
@@ -157,37 +159,103 @@ contract RetirementAndSponsorshipTest is MarketBase {
         sponsorship.isSponsored(address(registry), SEL, 999);
     }
 
-    function test_sponsor_dailyLimitAndReset() public {
-        _rule(bytes32(0), 2);
-        vm.prank(admin);
+    function _enableUpdates() internal {
+        vm.startPrank(admin);
+        sponsorship.setRule(
+            address(nft), IParticipantNFT.updateProfile.selector, ISponsorshipPolicy.Rule(true, bytes32(0), 2)
+        );
         sponsorship.setRelayer(relayerAddr, true);
-        assertTrue(sponsorship.isRelayer(relayerAddr));
+        vm.stopPrank();
+    }
 
+    function _update(uint256 key, address signer, uint256 profile, string memory uri)
+        internal
+        view
+        returns (ERC2771Forwarder.ForwardRequestData memory)
+    {
+        return
+            _requestFor(key, signer, address(nft), abi.encodeCall(IParticipantNFT.updateProfile, (profile, HASH, uri)));
+    }
+
+    function _usage(uint256 profile) internal view returns (uint32) {
+        return sponsorship.usageToday(address(nft), IParticipantNFT.updateProfile.selector, profile);
+    }
+
+    function test_sponsor_dailyLimitAndReset() public {
+        _enableUpdates();
+        assertTrue(sponsorship.isRelayer(relayerAddr));
+        (address other, uint256 key) = makeAddrAndKey("other profile");
+        uint256 otherProfile = _profile(other);
+        bytes4 selector = IParticipantNFT.updateProfile.selector;
+        ERC2771Forwarder.ForwardRequestData memory req = _update(proponentPk, proponent, proponentToken, "first");
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(ISponsorshipPolicy.NotRelayer.selector, stranger));
-        sponsorship.recordUsage(address(registry), SEL, proponentToken);
+        sponsorship.executeSponsored(proponentToken, req);
 
         vm.startPrank(relayerAddr);
-        sponsorship.recordUsage(address(registry), SEL, proponentToken);
-        sponsorship.recordUsage(address(registry), SEL, proponentToken);
-        assertEq(sponsorship.usageToday(address(registry), SEL, proponentToken), 2);
-        assertFalse(sponsorship.isSponsored(address(registry), SEL, proponentToken));
+        sponsorship.executeSponsored(proponentToken, req);
+        sponsorship.executeSponsored(proponentToken, _update(proponentPk, proponent, proponentToken, "second"));
+        assertEq(_usage(proponentToken), 2);
+        assertFalse(sponsorship.isSponsored(address(nft), selector, proponentToken));
+        req = _update(proponentPk, proponent, proponentToken, "third");
         vm.expectRevert(
-            abi.encodeWithSelector(ISponsorshipPolicy.NotSponsored.selector, address(registry), SEL, proponentToken)
+            abi.encodeWithSelector(ISponsorshipPolicy.NotSponsored.selector, address(nft), selector, proponentToken)
         );
-        sponsorship.recordUsage(address(registry), SEL, proponentToken);
-        // other profiles have their own counter
-        sponsorship.recordUsage(address(registry), SEL, buyerToken);
+        sponsorship.executeSponsored(proponentToken, req);
+        sponsorship.executeSponsored(otherProfile, _update(key, other, otherProfile, "separate"));
         vm.stopPrank();
-
+        assertEq(_usage(otherProfile), 1);
+        assertEq(nft.profileUri(proponentToken), "second");
         vm.warp((block.timestamp / 1 days + 1) * 1 days);
-        assertEq(sponsorship.usageToday(address(registry), SEL, proponentToken), 0);
-        assertTrue(sponsorship.isSponsored(address(registry), SEL, proponentToken));
+        assertEq(_usage(proponentToken), 0);
+        assertTrue(sponsorship.isSponsored(address(nft), selector, proponentToken));
 
         vm.prank(admin);
         sponsorship.setRelayer(relayerAddr, false);
         vm.prank(relayerAddr);
         vm.expectRevert(abi.encodeWithSelector(ISponsorshipPolicy.NotRelayer.selector, relayerAddr));
-        sponsorship.recordUsage(address(registry), SEL, proponentToken);
+        sponsorship.executeSponsored(proponentToken, req);
+    }
+
+    function test_sponsor_revertRollsBackUsageAndNonce() public {
+        _enableUpdates();
+        uint256 nonce = forwarder.nonces(proponent);
+        ERC2771Forwarder.ForwardRequestData memory req = _update(proponentPk, proponent, proponentToken, "");
+        assertTrue(forwarder.verify(req));
+        vm.expectRevert();
+        vm.prank(relayerAddr);
+        sponsorship.executeSponsored(proponentToken, req);
+        assertEq(_usage(proponentToken), 0);
+        assertEq(forwarder.nonces(proponent), nonce);
+        assertEq(sponsorship.sponsoredBlock(keccak256(abi.encode(proponentToken, req))), 0);
+    }
+
+    function test_sponsor_oneResultAndNoStandaloneCharge() public {
+        _enableUpdates();
+        ERC2771Forwarder.ForwardRequestData memory req = _update(proponentPk, proponent, proponentToken, "result");
+        bytes32 id = keccak256(abi.encode(proponentToken, req));
+        vm.startPrank(relayerAddr);
+        (bool success,) = address(sponsorship)
+            .call(
+                abi.encodeWithSignature(
+                    "recordUsage(address,bytes4,uint256)",
+                    address(nft),
+                    IParticipantNFT.updateProfile.selector,
+                    proponentToken
+                )
+            );
+        assertFalse(success);
+        vm.expectRevert(abi.encodeWithSelector(ModuleBase.NotTokenOwner.selector, buyerToken, proponent));
+        sponsorship.executeSponsored(buyerToken, req);
+        sponsorship.executeSponsored(proponentToken, req);
+        uint256 executed = block.number;
+        vm.roll(executed + 1);
+        vm.expectRevert();
+        sponsorship.executeSponsored(proponentToken, req);
+        vm.stopPrank();
+        assertEq(sponsorship.sponsoredBlock(id), executed);
+        assertEq(nft.profileUri(proponentToken), "result");
+        assertEq(_usage(proponentToken), 1);
+        assertEq(_usage(buyerToken), 0);
     }
 }

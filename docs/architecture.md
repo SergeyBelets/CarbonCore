@@ -36,18 +36,18 @@ Status: agreed target specification, 2026-12-12.
 | `access/` | `ParticipantNFT` | ERC-721 identity. Transferable. No PII: KYC hash and profile URI only. Any number of profiles per address. |
 | `access/` | `RoleRegistry` | Role applications and Admin decisions; VVB accreditation per (tokenId, standardId). |
 | `access/` | AccessControl | Admin = address of the Admin Safe. |
-| `registry/` | `ReferenceRegistry` | Document types, accepted stablecoins, treasury address. |
+| `registry/` | `ReferenceRegistry`, `ReferenceStore` | The current facade updates the shared document types, onboarding list, accepted stablecoins, treasury and legacy lead time. |
 | `registry/` | `StandardsRegistry` | Standards, methodologies, required document sets. |
 | `registry/` | `TerritoryRegistry` | Territory state machine; documents as events (type, hash, URI) plus a root hash in storage. |
 | `registry/` | `VintageRegistry` | Vintage state machine. |
 | `billing/` | `InvoiceManager` | Invoice state machine; stablecoins from ReferenceRegistry via SafeERC20; confirmed Admin invoice moves the territory to ONBOARDED. |
-| `issuance/` | `IssuanceManager` | Issuance checks, token deployment, mint net + buffer, reversal, buffer release. |
+| `issuance/` | `IssuanceManager` | Territory name (set by the VVB, used in the token name), issuance checks, token deployment, mint net + buffer, reversal, buffer release. |
 | `issuance/` | `VintageToken` | ERC-20 EIP-1167 clone per (territory, vintage). decimals 18. Immutable metadata: territoryId, period, standardId, methodology, Article 6 mode, LoA hash, CA flag. Locked buffer balance. Mint only by IssuanceManager; burn only by Retirement/reversal. EIP-2612 permit. |
-| `retirement/` | `RetirementRegistry` | Burn + record: beneficiary, purpose, amount, vintage, CA flag. Certificate generated off-chain from the event. |
+| `retirement/` | `RetirementRegistry` | Permanent receipt with the declaration, purpose, amount, series and CA flag. Independent, versioned beneficiary annotations. |
 | `market/` | `OTCMarket` | Single contract: RFQ, Direct, Market/Instant; escrow; settlement in stablecoins or fiat with manual confirmation; forced cancel/burn of escrow on reversal. |
 | `metatx/` | `Forwarder` | ERC-2771 forwarder; all contracts use `ERC2771Context`. |
-| `metatx/` | `SponsorshipPolicy` | Admin-defined sponsored functions, roles, limits. |
-| `upgrade/` | `AddressBook` | Module address registry; ERC-7201 storage layout; proxy disabled. |
+| `metatx/` | `SponsorshipPolicy` | Admin rules and relayer allowlist. Execution, usage and request result are committed in the same transaction. |
+| `upgrade/` | `AddressBook` | First registration only. The supported changes are an atomic swap of a pristine issuance pair and replacement of the reference facade with the same store. |
 | `interfaces/` | `I*` | Interfaces for every module. Cross-module calls go through interfaces only. |
 
 Tests: `test/unit`, `test/statemachine` (every transition, including forbidden ones), `test/invariant`, `test/integration`.
@@ -55,14 +55,14 @@ Tests: `test/unit`, `test/statemachine` (every transition, including forbidden o
 ## Issuance and Article 6
 
 - Article 6 mode: none / 6.2 / 6.4, chosen before issuance (by the VVB where it decides). For 6.2/6.4 an Admin attestation (LoA hash, CA flag) is required before issuance.
-- 1 token = 1 tCO2e, decimals 18, whole tonnes only.
+- 1 token = 1 tCO2e, decimals 18. Authorization volumes and buffer amounts use whole tonnes. Transfers and retirements can include fractional units.
 - Vintage = one-year period (calendar year when it starts on 1 January UTC, otherwise 365 days). Issued only for actual results that the VVB confirmed up to a past date, during the period or after it; after the period a final monitoring report is verified. While a vintage is not covered by the confirmed volume, its tokens cannot be retired. One issuance per vintage. One ERC-20 per (territory, vintage).
 - The Proponent issues, within the VVB authorization (volume, buffer percentage).
-- Buffer: set by the VVB before issuance, held by the owner as a locked non-transferable balance. Released when the territory is EXPIRED. On reversal (VVB decision) the buffer is burned first, then unsold owner tokens of that territory, including tokens in OTC escrow (orders are cancelled).
+- Buffer: set by the VVB before issuance, held by the owner as a locked non-transferable balance. Released after the original validity term and only in VERIFIED status. On reversal (VVB decision) the buffer is burned first, then unsold owner tokens of that territory, including tokens in OTC escrow (orders are cancelled).
 
 ## Off-chain
 
-- Relayer reads `SponsorshipPolicy` on-chain; key only from env / AWS Secrets Manager.
+- Relayer submits `executeSponsored` to the active policy. Recover receipts with the exact request ID. Keep signing keys in the environment or AWS Secrets Manager.
 - Indexer: Ponder + Postgres on AWS. No ID enumeration loops.
 - RPC through a backend proxy; no RPC key in the frontend.
 - Documents: SHA-256 in browser → upload via one-time presigned URL (issued by the backend after a wallet-signed request; S3 checks the bytes against the SHA-256) → the same hash on-chain. Keys are content-addressed. Access by link, no SIWE, no server sessions. KYC documents use short-lived links.

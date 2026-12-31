@@ -15,7 +15,7 @@ export const config = {
     forwarderName: "CarbonCoreForwarder",
     participantNftName: "CarbonCore Participant",
     participantNftSymbol: "CCP",
-    tokenNamePrefix: "CarbonCore Territory ",
+    tokenNamePrefix: "CarbonCore",
     tokenSymbolPrefix: "CCT",
     // deploy-when-cheap.mjs: how often the base fee is checked, the tip offered, and the max fee
     // per gas allowed during the deploy as a multiple of the target price (room for base-fee rises).
@@ -116,6 +116,16 @@ export const config = {
     minDeadlineSeconds: 120,
     // Gas limit of a forwarded call accepted by the relayer.
     maxCallGas: 3000000,
+    // Local starting values. Confirm these budgets against production traffic and fees.
+    capacity: 16,
+    queueWaitMs: 5000,
+    rpcTimeoutMs: 8000,
+    receiptWaitMs: 60000,
+    // These are polling intervals, never confirmation or finality thresholds.
+    receiptLocal: { firstMs: 25, intervalMs: 200 },
+    receiptNetwork: { firstMs: 250, intervalMs: 1000 },
+    maxBlockAgeSeconds: 180,
+    gasReserve: 250000,
   },
 
   backend: {

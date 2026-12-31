@@ -1,4 +1,5 @@
-// End-to-end relayer tests on anvil with the real deployment. No mocks.
+// Local Anvil deployment. Readiness tests also simulate specific RPC failures.
+import { fork } from "node:child_process";
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +20,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { ERC2771ForwarderAbi, ParticipantNFTAbi, RoleRegistryAbi, SponsorshipPolicyAbi } from "../../abi/index.ts";
 import { config } from "../../config/config.js";
-import { forwardRequestTypes, forwarderDomain, type RelayRequestBody } from "../../shared/metatx.ts";
+import { sponsoredRequestId, forwardRequestTypes, forwarderDomain, type RelayRequestBody } from "../../shared/metatx.ts";
 import { RelayError, assertReady, relay, type RelayContext } from "../src/relay.ts";
 import { createRelayServer } from "../src/server.ts";
 import { keys, localChain, startNode, type Node } from "./anvil.ts";
@@ -254,6 +255,191 @@ describe("http server", () => {
     const res = await post(JSON.stringify(await signed(other, other.address, d.roleRegistry, data, 2n)));
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.match(res.body.txHash, /^0x[0-9a-f]{64}$/);
+    assert.equal(res.body.usageTxHash, res.body.txHash);
     assert.equal(res.allow, ORIGIN);
+  });
+});
+
+describe("accounting and recovery", () => {
+  test("daily limit has a UTC boundary, other refusals have no invented reset", async () => {
+    const d = node.deployment;
+    const body = await signed(user, user.address, d.participantNft, updateProfileData(userToken, "later"), userToken);
+    const limited = await post(JSON.stringify(body));
+    assert.equal(limited.status, 403);
+    assert.deepEqual(limited.body.quota, {
+      reason: "DAILY_LIMIT", used: 2, limit: 2, resetAt: (Math.floor((await now()) / 86400) + 1) * 86400,
+    });
+    const data = encodeFunctionData({ abi: ParticipantNFTAbi, functionName: "createProfile", args: [ZERO, "new"] });
+    const disabled = await post(JSON.stringify(await signed(user, user.address, d.participantNft, data, userToken)));
+    assert.equal(disabled.status, 403);
+    assert.deepEqual(disabled.body.quota, { reason: "DISABLED" });
+  });
+
+  test("six mined target failures leave no charge, result or consumed signer nonce", async () => {
+    const d = node.deployment;
+    const policy = { address: d.sponsorshipPolicy, abi: SponsorshipPolicyAbi } as const;
+    const selector = toFunctionSelector("updateProfile(uint256,bytes32,string)");
+    await send(privateKeyToAccount(keys.admin), d.sponsorshipPolicy, SponsorshipPolicyAbi, "setRule",
+      [d.participantNft, selector, { enabled: true, role: ZERO, dailyLimit: 10 }]);
+    const used = () => ctx.publicClient.readContract({ ...policy, functionName: "usageToday", args: [d.participantNft, selector, userToken] });
+    const nonce = () => ctx.publicClient.readContract({ address: d.forwarder, abi: ERC2771ForwarderAbi, functionName: "nonces", args: [user.address] });
+    const before = [await used(), await nonce()];
+    for (let i = 0; i < 6; i++) {
+      const bad = await signed(user, user.address, d.participantNft, updateProfileData(userToken, ""), userToken);
+      const { from, to, gas, deadline, data, signature } = bad.request;
+      const tx = await ctx.walletClient.writeContract({
+        ...policy, functionName: "executeSponsored", gas: 900000n,
+        args: [userToken, { from, to, value: 0n, gas: BigInt(gas), deadline: Number(deadline), data, signature }],
+      });
+      const receipt = await ctx.publicClient.waitForTransactionReceipt({ hash: tx });
+      assert.equal(receipt.status, "reverted");
+      assert.equal(receipt.logs.length, 0);
+      assert.equal(await ctx.publicClient.readContract({
+        ...policy, functionName: "sponsoredBlock", args: [sponsoredRequestId(bad)],
+      }), 0n);
+      assert.deepEqual([await used(), await nonce()], before);
+    }
+  });
+
+  test("six unconsumed responses can be read after restarting the HTTP server, without re-execution", async () => {
+    const d = node.deployment;
+    const ids: Hex[] = [];
+    const used = () => ctx.publicClient.readContract({
+      address: d.sponsorshipPolicy, abi: SponsorshipPolicyAbi, functionName: "usageToday",
+      args: [d.participantNft, toFunctionSelector("updateProfile(uint256,bytes32,string)"), userToken],
+    });
+    const before = await used();
+    for (let i = 0; i < 6; i++) {
+      const request = await signed(user, user.address, d.participantNft, updateProfileData(userToken, "operation-" + i), userToken);
+      const id = sponsoredRequestId(request);
+      assert.equal((await fetch(baseUrl + "/result/" + id)).status, 202);
+      const response = await fetch(baseUrl + "/relay", { method: "POST", body: JSON.stringify(request) });
+      assert.equal(response.status, 200);
+      await response.body?.cancel();
+      ids.push(id);
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    server = createRelayServer(ctx, { allowedOrigins: [ORIGIN], maxBodyBytes: config.relayer.maxBodyBytes });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+    const hashes = new Set<string>();
+    for (const id of ids) {
+      const response = await fetch(baseUrl + "/result/" + id);
+      assert.equal(response.status, 200);
+      const result = await response.json() as { txHash: Hex; usageTxHash: Hex; requestId: Hex };
+      assert.equal(result.requestId, id);
+      assert.equal(result.usageTxHash, result.txHash);
+      hashes.add(result.txHash);
+      const receipt = await ctx.publicClient.getTransactionReceipt({ hash: result.txHash });
+      assert.equal(receipt.status, "success");
+      assert.equal(receipt.to?.toLowerCase(), d.sponsorshipPolicy.toLowerCase());
+      assert.deepEqual(await (await fetch(baseUrl + "/result/" + id)).json(), result);
+    }
+    assert.equal(hashes.size, 6);
+    assert.equal(await used(), before + 6);
+  });
+
+  test("a fresh process returns the original result after the first exits before HTTP response", async () => {
+    const d = node.deployment;
+    const signerNonce = () => ctx.publicClient.readContract({
+      address: d.forwarder, abi: ERC2771ForwarderAbi, functionName: "nonces", args: [user.address],
+    });
+    const usage = () => ctx.publicClient.readContract({
+      address: d.sponsorshipPolicy, abi: SponsorshipPolicyAbi, functionName: "usageToday",
+      args: [d.participantNft, toFunctionSelector("updateProfile(uint256,bytes32,string)"), userToken],
+    });
+    const before = await usage();
+    const nonce = await signerNonce();
+    const request = await signed(user, user.address, d.participantNft, updateProfileData(userToken, "ipfs://single"), userToken);
+    const id = sponsoredRequestId(request);
+    async function worker(mode: string, run: (base: string) => Promise<void>) {
+      const child = fork(new URL("./recovery-worker.ts", import.meta.url), [node.rpcUrl, JSON.stringify(d), mode],
+        { timeout: 30_000, execArgv: [] });
+      const closed = new Promise<number | null>((resolve) => child.once("exit", resolve));
+      try {
+        const port = await new Promise<number>((resolve, reject) => {
+          child.once("message", (value) => resolve(Number(value)));
+          child.once("error", reject);
+          child.once("exit", () => reject(new Error("Local worker stopped before startup")));
+        });
+        await run("http://127.0.0.1:" + port);
+        if (mode === "interrupt") assert.equal(await closed, 0);
+      } finally {
+        if (child.connected) child.disconnect();
+        await closed;
+      }
+    }
+    await worker("interrupt", async (base) => {
+      await assert.rejects(fetch(base + "/relay", {
+        method: "POST", body: JSON.stringify(request), signal: AbortSignal.timeout(20_000),
+      }), TypeError);
+    });
+    assert.equal(await usage(), before + 1);
+    await worker("recover", async (base) => {
+      const result = await fetch(base + "/result/" + id);
+      assert.equal(result.status, 200);
+      const data = await result.json() as { requestId: string; txHash: Hex; usageTxHash: Hex };
+      assert.equal(data.requestId, id);
+      assert.equal(data.txHash, data.usageTxHash);
+      const receipt = await ctx.publicClient.getTransactionReceipt({ hash: data.txHash });
+      assert.equal(receipt.status, "success");
+      const repeat = await fetch(base + "/relay", { method: "POST", body: JSON.stringify(request) });
+      assert.equal(repeat.status, 401);
+      assert.deepEqual(await (await fetch(base + "/result/" + id)).json(), data);
+    });
+    assert.equal(await signerNonce(), nonce + 1n);
+    assert.equal(await usage(), before + 1);
+  });
+
+  test("readiness reports stale head, wrong network, RPC failure and revoked policy independently", async () => {
+    const original = ctx.publicClient;
+    const block = await original.getBlock();
+    const admin = privateKeyToAccount(keys.admin);
+    const policy = node.deployment.sponsorshipPolicy;
+    const signer = ctx.walletClient.account.address;
+    const probe = async (reason: string) => {
+      const response = await fetch(baseUrl + "/ready");
+      assert.equal(response.status, 503);
+      assert.equal((await response.json() as { reason: string }).reason, reason);
+      assert.equal((await fetch(baseUrl + "/live")).status, 200);
+    };
+    try {
+      ctx.publicClient = { ...original, getChainId: async () => 1 } as typeof original;
+      await probe("NETWORK");
+      ctx.publicClient = { ...original, getBlock: async () => ({ ...block, timestamp: 0n }) } as typeof original;
+      await probe("STALE_HEAD");
+      ctx.publicClient = { ...original, getBlock: async () => { throw new Error("offline"); } } as typeof original;
+      await probe("RPC");
+    } finally { ctx.publicClient = original; }
+    await send(admin, policy, SponsorshipPolicyAbi, "setRelayer", [signer, false]);
+    try { await probe("POLICY"); }
+    finally { await send(admin, policy, SponsorshipPolicyAbi, "setRelayer", [signer, true]); }
+    assert.equal((await fetch(baseUrl + "/ready")).status, 200);
+  });
+
+  test("unfunded relay stays alive, fails readiness and recovers after refilling", async () => {
+    const address = ctx.walletClient.account.address;
+    const balance = await ctx.publicClient.getBalance({ address });
+    async function set(wei: bigint) {
+      const res = await fetch(node.rpcUrl, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "anvil_setBalance", params: [address, "0x" + wei.toString(16)] }),
+      });
+      assert.equal(res.status, 200);
+    }
+    try {
+      await set(1n);
+      const short = await fetch(baseUrl + "/ready");
+      assert.equal(short.status, 503);
+      assert.equal((await short.json() as { reason: string }).reason, "FUNDS");
+      await set(0n);
+      await assert.rejects(assertReady(ctx, ctx.publicClient.chain.id), /gas reserve/);
+      assert.equal((await fetch(baseUrl + "/live")).status, 200);
+      assert.equal((await fetch(baseUrl + "/health")).status, 503);
+      assert.equal((await fetch(baseUrl + "/ready")).status, 503);
+      const body = await signed(user, user.address, node.deployment.participantNft, updateProfileData(userToken, "wait"), userToken);
+      assert.equal((await post(JSON.stringify(body))).status, 503);
+    } finally { await set(balance); }
+    assert.equal((await fetch(baseUrl + "/ready")).status, 200);
   });
 });

@@ -1020,6 +1020,11 @@
   },
   {
     "type": "error",
+    "name": "ReleasePaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "StandardMismatch",
     "inputs": [
       {

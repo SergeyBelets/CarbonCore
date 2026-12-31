@@ -1,0 +1,23 @@
+{
+  "chainId": null,
+  "book": null,
+  "epoch": null,
+  "signer": null,
+  "evidenceHash": null,
+  "dailyWei": null,
+  "priceCapWei": null,
+  "warnBps": 7000,
+  "stopBps": 9000,
+  "confirmations": null,
+  "maxPending": 12,
+  "groupLimit": 4,
+  "monitorMs": 5000,
+  "rpcSeats": 8,
+  "rpcPerSecond": null,
+  "weights": [
+    4,
+    2,
+    3,
+    1
+  ]
+}

@@ -1,7 +1,10 @@
 // OTC market and retirement.
 
 import type { Address } from "viem";
-import { contracts, publicClient } from "../contracts/contracts.ts";
+import { contracts, publicClient, tokenAbis } from "../contracts/contracts.ts";
+import { asOf, canonical, head, live, synced } from "../data/current.ts";
+import { history } from "./receipts.ts";
+import { h } from "../ui/dom.ts";
 import { gql, type Page } from "../data/indexer.ts";
 import { t } from "../i18n/i18n.ts";
 import { getState } from "../state/store.ts";
@@ -85,34 +88,51 @@ export const otcPage: PageRender = async (root) => {
   )));
 };
 
-export const retirePage: PageRender = async (root) => {
+export const retirePage: PageRender = async (root, params) => {
   if (!requireWallet(root, true)) return;
-  const account = getState().account!.toLowerCase();
-  const data = await gql<{ tokenBalances: Page<{ token: string; balance: string }>; retirements: Page<{ id: string; vintageId: string; amount: string; beneficiary: string; timestamp: string }> }>(
-    `query($a: String!) {
-      tokenBalances(where: { holder: $a, balance_gt: "0" }) { items { token balance } }
-      retirements(where: { holder: $a }, orderBy: "id", orderDirection: "desc") { items { id vintageId amount beneficiary timestamp } }
-    }`,
-    { a: account },
-  );
-  const tokens = data.tokenBalances.items.map((b) => b.token.toLowerCase());
-  const meta = tokens.length === 0 ? [] : (await gql<{ vintageTokens: Page<{ id: string; vintageId: string; territoryId: string; holder: string; lockedBalance: string }> }>(
-    `query($ids: [String!]) { vintageTokens(where: { id_in: $ids }) { items { id vintageId territoryId holder lockedBalance } } }`,
-    { ids: tokens },
-  )).vintageTokens.items;
-  const vintageIds = meta.map((m) => m.vintageId);
-  const statuses = vintageIds.length === 0 ? [] : (await gql<{ vintages: Page<{ id: string; status: number }> }>(`query($ids: [BigInt!]) { vintages(where: { id_in: $ids }) { items { id status } } }`, { ids: vintageIds })).vintages.items;
-  const status = new Map(statuses.map((s) => [s.id, s.status]));
-
-  root.append(section("retire.balances", table(
-    [t("col.vintage"), t("col.territory"), t("col.status"), t("col.balance"), t("col.locked")],
-    data.tokenBalances.items.map((b) => {
-      const m = meta.find((x) => x.id.toLowerCase() === b.token.toLowerCase());
-      if (!m) throw new Error(`Unknown vintage token ${b.token}`);
-      const locked = m.holder.toLowerCase() === account ? m.lockedBalance : "0";
-      return [link(`#/vintage/${m.vintageId}`, `#${m.vintageId}`), `#${m.territoryId}`, badge("vintage", status.get(m.vintageId)!), tonnes(b.balance), tonnes(locked)];
-    }),
-    t("empty.balances"))));
+  const account = getState().account!;
+  root.append(section("retire.balances", live(async () => {
+    const block = await head("issuanceManager", "vintageRegistry");
+    const fresh = await synced(block);
+    // The index discovers token addresses. It is not authoritative for an account balance.
+    const after = params[0] === "assets" && params[1] ? decodeURIComponent(params[1]) : null;
+    const { tokenBalances } = await gql<{
+      tokenBalances: Page<{ token: Address }> & { pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+    }>(
+      'query($a: String!, $after: String) { tokenBalances(where: { holder: $a, balance_gt: "0" }, after: $after, ' +
+      'orderBy:"token", orderDirection:"asc", limit:10) { items { token } pageInfo { hasNextPage endCursor } } }',
+      { a: account.toLowerCase(), after },
+    );
+    const rows: (Node | string)[][] = [];
+    const items = tokenBalances.items;
+    for (const { token } of items) {
+      const blockNumber = block.number;
+      const vt = { address: token, abi: tokenAbis.vintageToken, blockNumber } as const;
+      const id = await publicClient.readContract({ ...contracts.issuanceManager, functionName: "vintageOfToken", args: [token], blockNumber });
+      if (id === 0n) throw new Error(t("read.chainMismatch"));
+      const [v, balance, holder, locked] = await Promise.all([
+        publicClient.readContract({ ...contracts.vintageRegistry, functionName: "getVintage", args: [id], blockNumber }),
+        publicClient.readContract({ ...vt, functionName: "balanceOf", args: [account] }),
+        publicClient.readContract({ ...vt, functionName: "bufferHolder" }),
+        publicClient.readContract({ ...vt, functionName: "lockedBalance" }),
+      ]);
+      if (v.token.toLowerCase() !== token.toLowerCase()) throw new Error(t("read.chainMismatch"));
+      if (balance > 0n) rows.push([
+        link("#/vintage/" + id, "#" + id), "#" + v.territoryId, badge("vintage", v.status), tonnes(balance),
+        tonnes(holder.toLowerCase() === account.toLowerCase() ? locked : 0n),
+      ]);
+    }
+    await canonical(block);
+    return [
+      asOf(block),
+      ...(!fresh ? [h("p", { class: "notice" }, t("read.waiting"))] : []),
+      table([t("col.vintage"), t("col.territory"), t("col.status"), t("col.balance"), t("col.locked")],
+        rows, t(fresh ? "empty.balances" : "read.waiting")),
+      h("nav", { class: "inline" }, after ? link("#/retire", t("read.firstAssets")) : null,
+        tokenBalances.pageInfo.hasNextPage && tokenBalances.pageInfo.endCursor
+          ? link("#/retire/assets/" + encodeURIComponent(tokenBalances.pageInfo.endCursor), t("read.nextAssets")) : null),
+    ];
+  })));
 
   if (!(await profileHasRole("buyer"))) {
     root.append(roleNotice("role.buyer"));
@@ -121,8 +141,9 @@ export const retirePage: PageRender = async (root) => {
       act("retirementRegistry", "retire", "action.retire", { participantTokenId: { kind: "profile" }, token: { kind: "vintageToken" }, amount: { kind: "tokens" }, purposeHash: { kind: "document" } }, { onDone: reload }),
     ), (() => { const p = document.createElement("p"); p.className = "muted"; p.textContent = t("retire.beneficiaryNote"); return p; })()));
   }
-  root.append(section("retire.mine", table(
-    [t("col.id"), t("col.date"), t("col.vintage"), t("col.amount"), t("col.beneficiary")],
-    data.retirements.items.map((r) => [link(`#/certificate/${r.id}`, `#${r.id}`), utcDate(r.timestamp), `#${r.vintageId}`, tonnes(r.amount), r.beneficiary]),
-    t("empty.retirements"))));
+  // A holder can flag a receipt even after losing the buyer role.
+  root.append(section("action.disputeBeneficiary", actions(
+    act("retirementRegistry", "disputeBeneficiary", "action.disputeBeneficiary", {}, { onDone: reload }),
+  )));
+  root.append(section("retire.mine", history("#/retire", params, { holder: account.toLowerCase() })));
 };

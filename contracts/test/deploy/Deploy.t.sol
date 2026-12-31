@@ -3,7 +3,7 @@ pragma solidity 0.8.33;
 
 import {Test} from "forge-std/Test.sol";
 import {Deploy} from "../../script/Deploy.s.sol";
-import {DeployVintageRegistry} from "../../script/DeployVintageRegistry.s.sol";
+import {DeployIssuanceModules} from "../../script/DeployIssuanceModules.s.sol";
 import {IVintageRegistry} from "../../src/interfaces/IVintageRegistry.sol";
 import {AddressBook} from "../../src/upgrade/AddressBook.sol";
 import {ModuleKeys} from "../../src/libraries/ModuleKeys.sol";
@@ -24,11 +24,12 @@ contract DeployTest is Test {
     function setUp() public {
         script = new Deploy();
         p = Deploy.Params({
+            localFixture: true,
             adminSafe: safe,
             forwarderName: "CarbonCoreForwarder",
             participantNftName: "CarbonCore Participant",
             participantNftSymbol: "CCP",
-            tokenNamePrefix: "CarbonCore Territory ",
+            tokenNamePrefix: "CarbonCore",
             tokenSymbolPrefix: "CCT"
         });
     }
@@ -128,16 +129,16 @@ contract DeployTest is Test {
         assertEq(ParticipantNFT(d.participantNft).ownerOf(id), user);
     }
 
-    function test_replaceVintageRegistry() public {
-        DeployVintageRegistry replacer = new DeployVintageRegistry();
+    function test_replaceIssuanceModules() public {
+        DeployIssuanceModules replacer = new DeployIssuanceModules();
         p.adminSafe = address(script);
         Deploy.Deployment memory d = _deploy();
         AddressBook book = AddressBook(d.addressBook);
 
         vm.expectRevert(
-            abi.encodeWithSelector(DeployVintageRegistry.NotAdmin.selector, address(replacer), address(script))
+            abi.encodeWithSelector(DeployIssuanceModules.NotAdmin.selector, address(replacer), address(script))
         );
-        replacer.replace(book, d.forwarder, address(replacer));
+        replacer.replace(book, d.forwarder, address(replacer), p.tokenNamePrefix, p.tokenSymbolPrefix);
 
         vm.prank(address(script));
         book.transferOwnership(address(replacer));
@@ -145,14 +146,20 @@ contract DeployTest is Test {
         book.acceptOwnership();
 
         vm.mockCall(d.vintageRegistry, abi.encodeCall(IVintageRegistry.vintageCount, ()), abi.encode(1));
-        vm.expectRevert(abi.encodeWithSelector(DeployVintageRegistry.VintagesExist.selector, 1));
-        replacer.replace(book, d.forwarder, address(replacer));
+        vm.expectRevert(abi.encodeWithSelector(DeployIssuanceModules.VintagesExist.selector, 1));
+        replacer.replace(book, d.forwarder, address(replacer), p.tokenNamePrefix, p.tokenSymbolPrefix);
         vm.clearMockedCalls();
 
-        address registry = replacer.replace(book, d.forwarder, address(replacer));
+        (address registry, address manager) =
+            replacer.replace(book, d.forwarder, address(replacer), p.tokenNamePrefix, p.tokenSymbolPrefix);
         assertTrue(registry != d.vintageRegistry);
         assertEq(book.getModule(ModuleKeys.VINTAGE_REGISTRY), registry);
         assertEq(address(ModuleBase(registry).addressBook()), d.addressBook);
         assertEq(ERC2771Context(registry).trustedForwarder(), d.forwarder);
+        assertTrue(manager != d.issuanceManager);
+        assertEq(book.getModule(ModuleKeys.ISSUANCE_MANAGER), manager);
+        assertEq(address(ModuleBase(manager).addressBook()), d.addressBook);
+        assertEq(ERC2771Context(manager).trustedForwarder(), d.forwarder);
+        assertEq(IssuanceManager(manager).tokenImplementation(), d.vintageTokenImplementation);
     }
 }
