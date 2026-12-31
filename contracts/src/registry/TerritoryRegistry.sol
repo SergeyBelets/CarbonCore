@@ -29,6 +29,17 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
 
     IAddressBook public immutable addressBook;
 
+    error ReleasePaused();
+
+    modifier whenOpen() {
+        if (!addressBook.writesOpen()) revert ReleasePaused();
+        _;
+    }
+
+    function _consumeOperation(uint256 profile) internal {
+        addressBook.consumeOperation(_msgSender(), profile, _msgData());
+    }
+
     constructor(IAddressBook addressBook_, address trustedForwarder) ERC2771Context(trustedForwarder) {
         addressBook = addressBook_;
     }
@@ -38,8 +49,13 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     // ------------------------------------------------------------------
 
     /// @inheritdoc ITerritoryRegistry
-    function createTerritory(uint256 proponentTokenId, bytes32 geometryHash) external returns (uint256 territoryId) {
+    function createTerritory(uint256 proponentTokenId, bytes32 geometryHash)
+        external
+        whenOpen
+        returns (uint256 territoryId)
+    {
         _requireTokenOwner(proponentTokenId);
+        _consumeOperation(proponentTokenId);
         _requireRole(proponentTokenId, Roles.PROPONENT);
         if (geometryHash == bytes32(0)) revert EmptyHash();
 
@@ -55,7 +71,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function updateGeometry(uint256 territoryId, bytes32 geometryHash) external {
+    function updateGeometry(uint256 territoryId, bytes32 geometryHash) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireProponent(territoryId, t);
         _requireStatus(territoryId, t, TerritoryStatus.DRAFT);
@@ -67,9 +83,11 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     /// @inheritdoc ITerritoryRegistry
     function addDocument(uint256 territoryId, uint256 documentTypeId, bytes32 documentHash, string calldata uri)
         external
+        whenOpen
     {
         Territory storage t = _territory(territoryId);
         _requireProponent(territoryId, t);
+        _consumeOperation(t.proponentTokenId);
         TerritoryStatus s = _status(t);
         if (
             s != TerritoryStatus.DRAFT && s != TerritoryStatus.ONBOARDED && s != TerritoryStatus.REVISION
@@ -85,7 +103,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function submit(uint256 territoryId) external {
+    function submit(uint256 territoryId) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireProponent(territoryId, t);
         _requireStatus(territoryId, t, TerritoryStatus.DRAFT);
@@ -94,7 +112,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function withdrawSubmission(uint256 territoryId) external {
+    function withdrawSubmission(uint256 territoryId) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireProponent(territoryId, t);
         TerritoryStatus s = _status(t);
@@ -106,7 +124,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function requestValidation(uint256 territoryId, uint256 vvbTokenId, uint256 standardId) external {
+    function requestValidation(uint256 territoryId, uint256 vvbTokenId, uint256 standardId) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireProponent(territoryId, t);
         TerritoryStatus s = _status(t);
@@ -126,7 +144,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function withdrawValidationRequest(uint256 territoryId) external {
+    function withdrawValidationRequest(uint256 territoryId) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireProponent(territoryId, t);
         _requireStatus(territoryId, t, TerritoryStatus.VVB_REQUESTED);
@@ -134,7 +152,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function resubmitForValidation(uint256 territoryId) external {
+    function resubmitForValidation(uint256 territoryId) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireProponent(territoryId, t);
         _requireStatus(territoryId, t, TerritoryStatus.REVISION);
@@ -142,7 +160,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function reassignVvb(uint256 territoryId, uint256 vvbTokenId) external {
+    function reassignVvb(uint256 territoryId, uint256 vvbTokenId) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireProponent(territoryId, t);
         TerritoryStatus s = _status(t);
@@ -160,7 +178,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     // ------------------------------------------------------------------
 
     /// @inheritdoc ITerritoryRegistry
-    function declineValidation(uint256 territoryId, bytes32 reasonHash) external {
+    function declineValidation(uint256 territoryId, bytes32 reasonHash) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireStatus(territoryId, t, TerritoryStatus.VVB_REQUESTED);
         uint256 vvbTokenId = _requireVvb(territoryId, t);
@@ -170,7 +188,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function acceptValidation(uint256 territoryId) external {
+    function acceptValidation(uint256 territoryId) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireStatus(territoryId, t, TerritoryStatus.VVB_REQUESTED);
         _requireVvb(territoryId, t);
@@ -178,7 +196,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function requestRevision(uint256 territoryId, bytes32 commentHash) external {
+    function requestRevision(uint256 territoryId, bytes32 commentHash) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireStatus(territoryId, t, TerritoryStatus.UNDER_VALIDATION);
         uint256 vvbTokenId = _requireVvb(territoryId, t);
@@ -188,7 +206,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function reject(uint256 territoryId, bytes32 reasonHash) external {
+    function reject(uint256 territoryId, bytes32 reasonHash) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireStatus(territoryId, t, TerritoryStatus.UNDER_VALIDATION);
         uint256 vvbTokenId = _requireVvb(territoryId, t);
@@ -205,7 +223,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
         uint64 validUntil,
         bool warningsReviewed,
         bytes32 reportHash
-    ) external {
+    ) external whenOpen {
         Territory storage t = _territory(territoryId);
         _requireStatus(territoryId, t, TerritoryStatus.UNDER_VALIDATION);
         uint256 vvbTokenId = _requireVvb(territoryId, t);
@@ -233,7 +251,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     // ------------------------------------------------------------------
 
     /// @inheritdoc ITerritoryRegistry
-    function applyVvbRevocation(uint256 territoryId) external {
+    function applyVvbRevocation(uint256 territoryId) external whenOpen {
         Territory storage t = _territory(territoryId);
         TerritoryStatus s = _status(t);
         if (
@@ -257,7 +275,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     // ------------------------------------------------------------------
 
     /// @inheritdoc ITerritoryRegistry
-    function onOnboardingInvoiceIssued(uint256 territoryId) external {
+    function onOnboardingInvoiceIssued(uint256 territoryId) external whenOpen {
         _requireModule(ModuleKeys.INVOICE_MANAGER);
         Territory storage t = _territory(territoryId);
         _requireStatus(territoryId, t, TerritoryStatus.SUBMITTED);
@@ -265,7 +283,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function onOnboardingPaymentClaimed(uint256 territoryId) external {
+    function onOnboardingPaymentClaimed(uint256 territoryId) external whenOpen {
         _requireModule(ModuleKeys.INVOICE_MANAGER);
         Territory storage t = _territory(territoryId);
         _requireStatus(territoryId, t, TerritoryStatus.INVOICED);
@@ -273,7 +291,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function onOnboardingConfirmed(uint256 territoryId) external {
+    function onOnboardingConfirmed(uint256 territoryId) external whenOpen {
         _requireModule(ModuleKeys.INVOICE_MANAGER);
         Territory storage t = _territory(territoryId);
         TerritoryStatus s = _status(t);
@@ -282,7 +300,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function onOnboardingPaymentRejected(uint256 territoryId) external {
+    function onOnboardingPaymentRejected(uint256 territoryId) external whenOpen {
         _requireModule(ModuleKeys.INVOICE_MANAGER);
         Territory storage t = _territory(territoryId);
         _requireStatus(territoryId, t, TerritoryStatus.PAID);
@@ -290,7 +308,7 @@ contract TerritoryRegistry is ITerritoryRegistry, ERC2771Context {
     }
 
     /// @inheritdoc ITerritoryRegistry
-    function recordIssuance(uint256 territoryId) external {
+    function recordIssuance(uint256 territoryId) external whenOpen {
         _requireModule(ModuleKeys.ISSUANCE_MANAGER);
         Territory storage t = _territory(territoryId);
         if (!t.standardPinned) revert NotValidatedYet(territoryId);

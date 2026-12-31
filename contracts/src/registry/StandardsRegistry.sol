@@ -35,7 +35,7 @@ contract StandardsRegistry is IStandardsRegistry, ModuleBase {
         bool active,
         string calldata name,
         uint256[] calldata requiredDocumentTypes_
-    ) external onlyAdmin {
+    ) external whenOpen onlyAdmin {
         if (standardId == 0) revert ZeroId();
         IReferenceRegistry refs = IReferenceRegistry(_module(ModuleKeys.REFERENCE_REGISTRY));
         for (uint256 i; i < requiredDocumentTypes_.length; ++i) {
@@ -53,6 +53,7 @@ contract StandardsRegistry is IStandardsRegistry, ModuleBase {
     /// @inheritdoc IStandardsRegistry
     function setMethodology(uint256 standardId, uint256 methodologyId, bool active, string calldata name)
         external
+        whenOpen
         onlyAdmin
     {
         if (methodologyId == 0) revert ZeroId();

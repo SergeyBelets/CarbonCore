@@ -6,6 +6,7 @@ import {IReferenceRegistry} from "../../src/interfaces/IReferenceRegistry.sol";
 import {IStandardsRegistry} from "../../src/interfaces/IStandardsRegistry.sol";
 import {IAddressBook} from "../../src/interfaces/IAddressBook.sol";
 import {ReferenceRegistry} from "../../src/registry/ReferenceRegistry.sol";
+import {ReferenceStore} from "../../src/registry/ReferenceStore.sol";
 import {ModuleBase} from "../../src/base/ModuleBase.sol";
 
 contract ReferenceAndStandardsTest is TerritoryRegistryBase {
@@ -62,7 +63,8 @@ contract ReferenceAndStandardsTest is TerritoryRegistryBase {
     }
 
     function test_ref_treasuryUnsetReverts() public {
-        ReferenceRegistry fresh = new ReferenceRegistry(IAddressBook(address(book)), address(forwarder));
+        ReferenceRegistry fresh =
+            new ReferenceRegistry(IAddressBook(address(book)), address(forwarder), ReferenceStore(address(0)));
         vm.expectRevert(IReferenceRegistry.TreasuryNotSet.selector);
         fresh.treasury();
     }

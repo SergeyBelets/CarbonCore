@@ -17,6 +17,8 @@ interface IParticipantNFT is IERC721 {
 
     function updateProfile(uint256 tokenId, bytes32 kycHash, string calldata profileUri) external;
 
+    function ownershipVersion(uint256 tokenId) external view returns (uint256);
+
     function kycHash(uint256 tokenId) external view returns (bytes32);
 
     function profileUri(uint256 tokenId) external view returns (string memory);

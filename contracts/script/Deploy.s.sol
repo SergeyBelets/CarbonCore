@@ -9,6 +9,7 @@ import {ModuleKeys} from "../src/libraries/ModuleKeys.sol";
 import {ParticipantNFT} from "../src/access/ParticipantNFT.sol";
 import {RoleRegistry} from "../src/access/RoleRegistry.sol";
 import {ReferenceRegistry} from "../src/registry/ReferenceRegistry.sol";
+import {ReferenceStore} from "../src/registry/ReferenceStore.sol";
 import {StandardsRegistry} from "../src/registry/StandardsRegistry.sol";
 import {TerritoryRegistry} from "../src/registry/TerritoryRegistry.sol";
 import {VintageRegistry} from "../src/registry/VintageRegistry.sol";
@@ -28,6 +29,7 @@ import {SponsorshipPolicy} from "../src/metatx/SponsorshipPolicy.sol";
 ///         sponsorship rules, relayers) is configured afterwards by the Admin Safe.
 contract Deploy is Script {
     struct Params {
+        bool localFixture;
         address adminSafe;
         string forwarderName;
         string participantNftName;
@@ -63,6 +65,7 @@ contract Deploy is Script {
     }
 
     function readParams() public view returns (Params memory p) {
+        p.localFixture = vm.envOr("CARBONCORE_LOCAL_FIXTURE", false);
         p.adminSafe = vm.envAddress("CARBONCORE_ADMIN_SAFE");
         p.forwarderName = vm.envString("CARBONCORE_FORWARDER_NAME");
         p.participantNftName = vm.envString("CARBONCORE_PARTICIPANT_NFT_NAME");
@@ -74,7 +77,7 @@ contract Deploy is Script {
     /// @param deployer temporary AddressBook owner while modules are registered.
     function deploy(Params memory p, address deployer) public returns (Deployment memory d) {
         ERC2771Forwarder forwarder = new ERC2771Forwarder(p.forwarderName);
-        AddressBook book = new AddressBook(deployer);
+        AddressBook book = new AddressBook(deployer, p.localFixture);
         IAddressBook b = IAddressBook(address(book));
         address f = address(forwarder);
 
@@ -82,7 +85,7 @@ contract Deploy is Script {
         d.addressBook = address(book);
         d.participantNft = address(new ParticipantNFT(b, f, p.participantNftName, p.participantNftSymbol));
         d.roleRegistry = address(new RoleRegistry(b, f));
-        d.referenceRegistry = address(new ReferenceRegistry(b, f));
+        d.referenceRegistry = address(new ReferenceRegistry(b, f, ReferenceStore(address(0))));
         d.standardsRegistry = address(new StandardsRegistry(b, f));
         d.territoryRegistry = address(new TerritoryRegistry(b, f));
         d.vintageRegistry = address(new VintageRegistry(b, f));

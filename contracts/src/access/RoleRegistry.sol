@@ -34,7 +34,7 @@ contract RoleRegistry is IRoleRegistry, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IRoleRegistry
-    function applyForRole(uint256 tokenId, bytes32 role, bytes32 applicationHash) external {
+    function applyForRole(uint256 tokenId, bytes32 role, bytes32 applicationHash) external whenOpen {
         _requireTokenOwner(tokenId);
         if (role != Roles.PROPONENT && role != Roles.EXPERT && role != Roles.BUYER) revert UnknownRole(role);
         RoleStatus current = _storage().roles[tokenId][role];
@@ -46,18 +46,18 @@ contract RoleRegistry is IRoleRegistry, ModuleBase {
     }
 
     /// @inheritdoc IRoleRegistry
-    function approveRole(uint256 tokenId, bytes32 role) external onlyAdmin {
+    function approveRole(uint256 tokenId, bytes32 role) external whenOpen onlyAdmin {
         _setRole(tokenId, role, _expectRole(tokenId, role, RoleStatus.APPLIED), RoleStatus.APPROVED);
     }
 
     /// @inheritdoc IRoleRegistry
-    function rejectRole(uint256 tokenId, bytes32 role, bytes32 reasonHash) external onlyAdmin {
+    function rejectRole(uint256 tokenId, bytes32 role, bytes32 reasonHash) external whenOpen onlyAdmin {
         _setRole(tokenId, role, _expectRole(tokenId, role, RoleStatus.APPLIED), RoleStatus.REJECTED);
         emit RoleDecisionReason(tokenId, role, reasonHash);
     }
 
     /// @inheritdoc IRoleRegistry
-    function revokeRole(uint256 tokenId, bytes32 role, bytes32 reasonHash) external onlyAdmin {
+    function revokeRole(uint256 tokenId, bytes32 role, bytes32 reasonHash) external whenOpen onlyAdmin {
         _setRole(tokenId, role, _expectRole(tokenId, role, RoleStatus.APPROVED), RoleStatus.REVOKED);
         emit RoleDecisionReason(tokenId, role, reasonHash);
     }
@@ -67,7 +67,7 @@ contract RoleRegistry is IRoleRegistry, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IRoleRegistry
-    function applyForAccreditation(uint256 tokenId, uint256 standardId, bytes32 applicationHash) external {
+    function applyForAccreditation(uint256 tokenId, uint256 standardId, bytes32 applicationHash) external whenOpen {
         _requireTokenOwner(tokenId);
         if (!IStandardsRegistry(_module(ModuleKeys.STANDARDS_REGISTRY)).isActiveStandard(standardId)) {
             revert UnknownStandard(standardId);
@@ -81,14 +81,14 @@ contract RoleRegistry is IRoleRegistry, ModuleBase {
     }
 
     /// @inheritdoc IRoleRegistry
-    function approveAccreditation(uint256 tokenId, uint256 standardId) external onlyAdmin {
+    function approveAccreditation(uint256 tokenId, uint256 standardId) external whenOpen onlyAdmin {
         _setAccreditation(
             tokenId, standardId, _expectAccreditation(tokenId, standardId, RoleStatus.APPLIED), RoleStatus.APPROVED
         );
     }
 
     /// @inheritdoc IRoleRegistry
-    function rejectAccreditation(uint256 tokenId, uint256 standardId, bytes32 reasonHash) external onlyAdmin {
+    function rejectAccreditation(uint256 tokenId, uint256 standardId, bytes32 reasonHash) external whenOpen onlyAdmin {
         _setAccreditation(
             tokenId, standardId, _expectAccreditation(tokenId, standardId, RoleStatus.APPLIED), RoleStatus.REJECTED
         );
@@ -96,7 +96,7 @@ contract RoleRegistry is IRoleRegistry, ModuleBase {
     }
 
     /// @inheritdoc IRoleRegistry
-    function revokeAccreditation(uint256 tokenId, uint256 standardId, bytes32 reasonHash) external onlyAdmin {
+    function revokeAccreditation(uint256 tokenId, uint256 standardId, bytes32 reasonHash) external whenOpen onlyAdmin {
         _setAccreditation(
             tokenId, standardId, _expectAccreditation(tokenId, standardId, RoleStatus.APPROVED), RoleStatus.REVOKED
         );

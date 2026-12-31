@@ -102,3 +102,17 @@ form.inline { display: flex; gap: 8px; }
 .toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: 420px; }
 .toast { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }
 .toast.error { border-left-color: var(--error); }
+
+/* Long identifiers stay readable on the receipt, on narrow screens and in a toast. */
+.live-data { min-width: 0; }
+.live-data nav.inline { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.8rem; }
+.live-data dl.kv dd { word-break: normal; overflow-wrap: anywhere; }
+.live-data dl.kv { margin-top: 0.75rem; }
+.live-data small { display: block; margin-bottom: 0.6rem; }
+.live-data .error, .tx-status.notice { color: var(--error); }
+.gas-payer { white-space: pre-line; }
+.tx-records, .toast, .card code { overflow-wrap: anywhere; }
+.tx-records { font-size: 0.8em; }
+.toast > div { min-width: 0; }
+.toasts { max-width: min(420px, calc(100vw - 32px)); }
+.organisation { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: isolate; }

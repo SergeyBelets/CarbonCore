@@ -2,6 +2,9 @@
   "name": "carboncore",
   "private": true,
   "type": "module",
+  "scripts": {
+    "verify": "node scripts/verify.mjs"
+  },
   "workspaces": [
     "config",
     "relayer",

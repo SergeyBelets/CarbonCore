@@ -1,41 +1,30 @@
-# relayer
+# CarbonCore relayer
 
-Meta-transaction relayer. Accepts EIP-712 signed ERC-2771 forward requests from the frontend, checks them against `SponsorshipPolicy` on-chain, records the usage and submits them through the forwarder. The relayer pays the gas.
+Use Node.js 24 and the deployment described in [the release checklist](../docs/pr5-fixes.md). Work from the workspace root with the lockfile. The pre-existing public deployment manifests belong to earlier releases.
 
-## Run
+## Start
 
-Node.js 22.18 or newer (runs TypeScript directly, no build step).
+Supply the network, its matching RPC variable, the relayer signing key and port via the environment. The main entry point also requires CARBONCORE_LEDGER and CARBONCORE_RELAY_POLICY. See [the operator guide](../docs/remediation/README.md) for the non-secret policy template, durable signer volume, incident acknowledgement and new deployment requirements.
 
-```
-npm install            # from the repository root (npm workspaces)
-CARBONCORE_NETWORK=mainnet \
-CARBONCORE_MAINNET_RPC_URL=... \
-CARBONCORE_RELAYER_PRIVATE_KEY=... \
-CARBONCORE_RELAYER_PORT=8787 \
-npm start -w relayer
-```
+Missing or invalid configuration stops startup. A new ledger, funding or chain fault pauses sponsorship. Keep the read endpoints and independent reconciliation available during a pause.
 
-Variable names come from `config/config.js` (`networks.<name>.rpcUrlEnv`, `relayer.privateKeyEnv`, `relayer.portEnv`). The key and RPC URL are injected from AWS Secrets Manager; they are never written to files. There are no defaults: a missing variable stops the start.
+## HTTP
 
-On start the relayer checks the RPC chain id and that its address is on the `SponsorshipPolicy` relayer allowlist (Admin: `setRelayer`). Otherwise it refuses to start.
+* `POST /relay` accepts a `RelayRequestBody` as specified in [shared/metatx.ts](../shared/metatx.ts). All integers are canonical decimal strings. The relayer checks ownership, signature, nonce, target, deadline, value, gas, role, rule and daily allowance. It simulates the inner and outer calls. The on-chain policy enforces eligibility and executes the signed call via ERC-2771 in one transaction. A revert rolls back both execution and usage. Mined failures may cost the relayer gas.
+* A successful response contains `requestId`, `txHash` and `usageTxHash`. Both hash fields identify the same transaction. The ID is derived from the exact profile and signed request. Keep the ID before posting. Never retain signed bodies in request logs.
+* `GET /result/<requestId>` returns 200 with that same result if the policy recorded its block and a single canonical Sponsored event matches. A 202 response means the outcome remains unknown. A 503 indicates unavailable evidence. The read can be repeated after a restart. Confirm the transaction receipt, event and required confirmation depth before relying on it. Do not resubmit, switch payer, or solicit a new signature while an earlier outcome remains unknown.
+* `GET /live` tests the running process. `GET /ready` and `GET /health` check available capacity and repeat the funding, policy and chain checks. A 503 includes a reason such as `FUNDS`, `NETWORK`, `STALE_HEAD`, `POLICY`, `CAPACITY` or `RPC`. Budget and release gates also return NEW_LEDGER, BUDGET, FEE, UNCERTAIN or RELEASE.
+* For daily exhaustion the 403 body carries `quota.reason=DAILY_LIMIT`, `used`, `limit`, and `resetAt` in UTC epoch seconds. A missing role or a disabled rule has no reset time. The next UTC date resets only the counter. All eligibility checks still apply.
+* Other responses include 400 for invalid input, 401 for a rejected signed request, 403 for policy, origin or ownership, 413 for a body above the configured limit, 422 for a reverted call and 429 for a busy signer, profile or queue. A lost response or `OUTCOME_UNKNOWN` requires result reconciliation. CORS controls browser origins only.
 
-## API
+* GET /operation/<key> locates a completed direct or relayed operation. A missing event remains unknown.
 
-`POST /relay` with `{ request: { from, to, value, gas, deadline, data, signature }, tokenId }` (integers as decimal strings) returns `{ usageTxHash, txHash }`.
+## Operations
 
-Checks, in order. A rejected request costs no gas.
-1. Fields: `value` must be 0, `gas` 1..`relayer.maxCallGas`, `deadline` at least `relayer.minDeadlineSeconds` ahead.
-2. `tokenId` (the ParticipantNFT profile charged for the call) is owned by `from`.
-3. `Forwarder.verify`: signature, nonce, deadline, trusted target.
-4. `SponsorshipPolicy.isSponsored(to, selector, tokenId)`: rule enabled, role, daily limit.
-5. The call is simulated as the forwarder would make it; a revert returns the decoded custom error (HTTP 422).
+`config.relayer` holds admission, timeout and reserve settings. Pre-verification and pending requests have bounded capacity. The relayer admits one pending job per signer or profile. Only submission is serialized for the relayer nonce. Receipt waiting happens outside that queue. Monitor capacity, RPC errors, oldest pending request, success by route, fee consumption and the available signing balance. The spending check covers outstanding reservations plus the next maximum call at the configured fee cap. Mined reverts cost network gas but leave the corresponding on-chain quota unused.
 
-Then `recordUsage` and `Forwarder.execute` are sent one after the other. Submissions are serialised, so nonces and daily counters never race.
+Run a single active signer per network and account. Fence the old signer, reconcile the local ledger, nonces and confirmed events, verify the release manifest and admit the replacement. The AddressBook binds guarded operations to the registrar's one-time source record. Business identity is established outside the relay.
 
-`GET /health` returns `{ relayer, chainId }`. CORS is limited to `relayer.allowedOrigins.<network>`.
+## Verify
 
-Errors: `{ error, message }` with HTTP 400 (invalid field), 401 (forwarder rejected), 403 (not sponsored, profile not owned, origin), 413, 422 (call reverts), 502 (chain error).
-
-## Test
-
-`npm test -w relayer` starts anvil, deploys the real contracts with `contracts/script/Deploy.s.sol` and exercises the relayer end to end. Requires `anvil` and `forge` on PATH.
+`npm run verify` executes the full suite. `npm test -w relayer` runs the relay tests with local Anvil nodes. The suite uses disposable deployments, deterministic development accounts and a local test stablecoin. No hosted RPC or real payment is needed.

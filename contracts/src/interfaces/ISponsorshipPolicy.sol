@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity ^0.8.24;
 
+import {ERC2771Forwarder} from "@openzeppelin/contracts/metatx/ERC2771Forwarder.sol";
+
 /// @title ISponsorshipPolicy
 /// @notice Admin-defined gas sponsorship policy, read by the relayer and the UI. A rule is set per
 ///         (target contract, function selector). `role` = bytes32(0) means any participant profile;
@@ -15,8 +17,11 @@ interface ISponsorshipPolicy {
 
     error ZeroAddress();
     error ZeroLimit();
+    error InvalidSponsoredRequest();
     error NotRelayer(address caller);
     error NotSponsored(address target, bytes4 selector, uint256 tokenId);
+
+    event Sponsored(bytes32 indexed requestId, uint256 indexed tokenId, address indexed signer);
 
     event RuleSet(address indexed target, bytes4 indexed selector, Rule rule);
     event RelayerSet(address indexed relayer, bool allowed);
@@ -28,8 +33,12 @@ interface ISponsorshipPolicy {
 
     function setRelayer(address relayer, bool allowed) external;
 
-    /// @notice Relayer only: records one sponsored call; reverts with NotSponsored if not allowed now.
-    function recordUsage(address target, bytes4 selector, uint256 tokenId) external;
+    /// @notice Charges exactly one unit on successful execution through the trusted forwarder.
+    /// @dev The request ID is keccak256(abi.encode(tokenId, request)) within this policy and chain.
+    function executeSponsored(uint256 tokenId, ERC2771Forwarder.ForwardRequestData calldata request) external;
+
+    /// @notice Block of the successful Sponsored event, or zero. A missing result is not proof of failure.
+    function sponsoredBlock(bytes32 requestId) external view returns (uint256);
 
     function getRule(address target, bytes4 selector) external view returns (Rule memory);
 

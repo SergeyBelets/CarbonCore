@@ -1,6 +1,7 @@
 // Turns any viem error into a readable message with the decoded custom error name and arguments.
 
 import { BaseError, ContractFunctionRevertedError, UserRejectedRequestError, decodeErrorResult, isHex, size, type Hex } from "viem";
+import { t } from "../i18n/i18n.ts";
 import { errorAbi } from "./contracts.ts";
 
 function formatArgs(args: readonly unknown[] | undefined): string {
@@ -9,24 +10,24 @@ function formatArgs(args: readonly unknown[] | undefined): string {
 
 export function describeError(error: unknown): string {
   if (error instanceof BaseError) {
-    if (error.walk((e) => e instanceof UserRejectedRequestError)) return "Rejected in wallet";
+    if (error.walk((e) => e instanceof UserRejectedRequestError)) return t("error.walletReject");
     const reverted = error.walk((e) => e instanceof ContractFunctionRevertedError);
     if (reverted instanceof ContractFunctionRevertedError) {
-      if (reverted.data?.errorName) return `${reverted.data.errorName}(${formatArgs(reverted.data.args)})`;
+      if (reverted.data?.errorName) return t("error.contract", { reason: `${reverted.data.errorName}(${formatArgs(reverted.data.args)})` });
       if (reverted.raw) return decodeRaw(reverted.raw);
-      return reverted.shortMessage;
+      return t("error.contract", { reason: "EVM" });
     }
-    return error.shortMessage;
+    return t("error.offline");
   }
   return error instanceof Error ? error.message : String(error);
 }
 
 export function decodeRaw(data: Hex): string {
-  if (!isHex(data) || size(data) < 4) return `Unknown revert ${data}`;
+  if (!isHex(data) || size(data) < 4) return t("error.contract", { reason: data.slice(0, 10) });
   try {
     const decoded = decodeErrorResult({ abi: errorAbi, data });
-    return `${decoded.errorName}(${formatArgs(decoded.args)})`;
+    return t("error.contract", { reason: `${decoded.errorName}(${formatArgs(decoded.args)})` });
   } catch {
-    return `Unknown revert ${data}`;
+    return t("error.contract", { reason: data.slice(0, 10) });
   }
 }

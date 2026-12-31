@@ -111,8 +111,12 @@ for (const name of hosting.networks) {
     build: build("relayer"),
     image: `carboncore-relayer-${name}`,
     restart: "unless-stopped",
-    environment: { CARBONCORE_NETWORK: name, [config.relayer.portEnv]: String(hosting.ports.relayer) },
+    environment: { CARBONCORE_NETWORK: name, [config.relayer.portEnv]: String(hosting.ports.relayer),
+      CARBONCORE_LEDGER: "/app/relay-state/usage.sqlite", CARBONCORE_RELAY_POLICY: "/app/relay-policy.json" },
     env_file: [rpcEnv, relayerEnv],
+    volumes: [`relay-state-${name}:/app/relay-state`,
+      { type: "bind", source: `${hosting.stateDir}/${name}.relay-policy.json`, target: "/app/relay-policy.json",
+        read_only: true, bind: { create_host_path: false } }],
   };
 
   caddy.push(
@@ -151,7 +155,8 @@ services.web = {
   depends_on: Object.keys(services).filter((s) => s !== "postgres"),
 };
 
-const compose = { name: "carboncore", services, volumes: { pgdata: {}, caddy_data: {}, caddy_config: {} } };
+const compose = { name: "carboncore", services, volumes: { pgdata: {}, caddy_data: {}, caddy_config: {},
+  ...Object.fromEntries(hosting.networks.map(n => ["relay-state-" + n, {}])) } };
 
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "compose.json"), JSON.stringify(compose, null, 2) + "\n");

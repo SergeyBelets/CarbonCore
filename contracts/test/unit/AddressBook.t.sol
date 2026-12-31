@@ -14,7 +14,7 @@ contract AddressBookTest is Test {
     AddressBook internal book;
 
     function setUp() public {
-        book = new AddressBook(admin);
+        book = new AddressBook(admin, true);
     }
 
     function test_admin() public view {
@@ -34,10 +34,10 @@ contract AddressBookTest is Test {
         assertEq(book.getModule(ModuleKeys.TERRITORY_REGISTRY), module);
 
         address replacement = makeAddr("replacement");
-        vm.expectEmit(address(book));
-        emit IAddressBook.ModuleSet(ModuleKeys.TERRITORY_REGISTRY, module, replacement);
+        vm.expectRevert(abi.encodeWithSelector(IAddressBook.AlreadyRegistered.selector, ModuleKeys.TERRITORY_REGISTRY));
         vm.prank(admin);
         book.setModule(ModuleKeys.TERRITORY_REGISTRY, replacement);
+        assertEq(book.getModule(ModuleKeys.TERRITORY_REGISTRY), module);
     }
 
     function test_setModule_onlyAdmin() public {
@@ -62,6 +62,6 @@ contract AddressBookTest is Test {
 
     function test_constructor_zeroAdminReverts() public {
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
-        new AddressBook(address(0));
+        new AddressBook(address(0), false);
     }
 }

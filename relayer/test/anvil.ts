@@ -2,8 +2,9 @@
 // Requires `anvil` and `forge` on PATH and a built contracts/ project.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createServer } from "node:net";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPublicClient, createWalletClient, defineChain, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -40,50 +41,73 @@ async function waitForRpc(url: string): Promise<void> {
   throw new Error(`anvil did not start at ${url}`);
 }
 
-export async function startNode(port: number): Promise<Node> {
-  const anvil: ChildProcess = spawn("anvil", ["--port", String(port), "--silent"], { stdio: "ignore" });
-  const rpcUrl = `http://127.0.0.1:${port}`;
-  await waitForRpc(rpcUrl);
-
-  const outFile = `test-${port}.json`;
-  const adminAddress = privateKeyToAccount(keys.admin).address;
-  const forge = spawnSync(
-    "forge",
-    ["script", "script/Deploy.s.sol:Deploy", "--rpc-url", rpcUrl, "--broadcast", "--private-key", keys.deployer],
-    {
-      cwd: contractsDir,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        CARBONCORE_ADMIN_SAFE: adminAddress,
-        CARBONCORE_FORWARDER_NAME: config.contracts.forwarderName,
-        CARBONCORE_PARTICIPANT_NFT_NAME: config.contracts.participantNftName,
-        CARBONCORE_PARTICIPANT_NFT_SYMBOL: config.contracts.participantNftSymbol,
-        CARBONCORE_TOKEN_NAME_PREFIX: config.contracts.tokenNamePrefix,
-        CARBONCORE_TOKEN_SYMBOL_PREFIX: config.contracts.tokenSymbolPrefix,
-        CARBONCORE_DEPLOYMENT_OUT: join("deployments-out", outFile),
-      },
-    },
-  );
-  if (forge.status !== 0) {
-    anvil.kill();
-    throw new Error(`forge script failed:\n${forge.stdout}\n${forge.stderr}`);
-  }
-  const outPath = join(contractsDir, "deployments-out", outFile);
-  const deployment = JSON.parse(readFileSync(outPath, "utf8")) as Deployment;
-  rmSync(outPath);
-
-  const chain = localChain(rpcUrl);
-  const admin = createWalletClient({ chain, transport: http(rpcUrl), account: privateKeyToAccount(keys.admin) });
-  const publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
-  const hash = await admin.writeContract({
-    address: deployment.addressBook,
-    abi: [{ type: "function", name: "acceptOwnership", inputs: [], outputs: [], stateMutability: "nonpayable" }],
-    functionName: "acceptOwnership",
+export async function startNode(port: number, timestamp?: number, strict = false): Promise<Node> {
+  // Never send fixture transactions to an existing listener.
+  await new Promise<void>((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve()));
   });
-  await publicClient.waitForTransactionReceipt({ hash });
+  const dir = join(contractsDir, "deployments-out");
+  mkdirSync(dir, { recursive: true });
+  const scratch = mkdtempSync(join(dir, "test-"));
+  const clock = timestamp === undefined ? [] : ["--timestamp", String(timestamp)];
+  const anvil: ChildProcess = spawn("anvil", ["--host", "127.0.0.1", "--port", String(port), "--silent", ...clock], { stdio: "ignore" });
+  const rpcUrl = `http://127.0.0.1:${port}`;
+  try {
+    await waitForRpc(rpcUrl);
 
-  return { rpcUrl, deployment, stop: () => anvil.kill() };
+    const outFile = join(relative(contractsDir, scratch), "deployment.json");
+    const adminAddress = privateKeyToAccount(keys.admin).address;
+    const forge = spawnSync(
+      "forge",
+      ["script", "script/Deploy.s.sol:Deploy", "--rpc-url", rpcUrl, "--broadcast", "--slow", "--private-key", keys.deployer],
+      {
+        cwd: contractsDir,
+        timeout: 180_000,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          FOUNDRY_BROADCAST: join(scratch, "broadcast"),
+          FOUNDRY_CACHE_PATH: join(scratch, "cache"),
+          FOUNDRY_OUT: join(scratch, "out"),
+          CARBONCORE_LOCAL_FIXTURE: strict ? "false" : "true",
+          CARBONCORE_ADMIN_SAFE: adminAddress,
+          CARBONCORE_FORWARDER_NAME: config.contracts.forwarderName,
+          CARBONCORE_PARTICIPANT_NFT_NAME: config.contracts.participantNftName,
+          CARBONCORE_PARTICIPANT_NFT_SYMBOL: config.contracts.participantNftSymbol,
+          CARBONCORE_TOKEN_NAME_PREFIX: config.contracts.tokenNamePrefix,
+          CARBONCORE_TOKEN_SYMBOL_PREFIX: config.contracts.tokenSymbolPrefix,
+          CARBONCORE_DEPLOYMENT_OUT: outFile,
+        },
+      },
+    );
+    if (forge.status !== 0) {
+      const detail = `${forge.stdout ?? ""}\n${forge.stderr ?? ""}`.replace(/0x[0-9a-f]{64,}/gi, "[omitted]");
+      const code = forge.error ? (forge.error as NodeJS.ErrnoException).code : forge.status;
+      throw new Error(`Local deployment failed (${code ?? forge.signal}).\n${detail}`);
+    }
+    const outPath = join(contractsDir, outFile);
+    const deployment = JSON.parse(readFileSync(outPath, "utf8")) as Deployment;
+
+    const chain = localChain(rpcUrl);
+    const admin = createWalletClient({ chain, transport: http(rpcUrl), account: privateKeyToAccount(keys.admin) });
+    const publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
+    const hash = await admin.writeContract({
+      address: deployment.addressBook,
+      abi: [{ type: "function", name: "acceptOwnership", inputs: [], outputs: [], stateMutability: "nonpayable" }],
+      functionName: "acceptOwnership",
+    });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 30_000 });
+    if (receipt.status !== "success") throw new Error("Admin setup reverted");
+    return { rpcUrl, deployment, stop: () => anvil.kill() };
+  } catch (error) {
+    anvil.kill();
+    throw error;
+  } finally {
+    // Each run owns its own broadcast journal. Do not resume a previous deployment.
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 export function localChain(rpcUrl: string) {

@@ -26,7 +26,7 @@ COPY abi abi
 COPY shared shared
 COPY ${WORKSPACE} ${WORKSPACE}
 # Ponder regenerates files (ponder-env.d.ts, generated/, .ponder/) in its folder at start.
-RUN chown -R node:node /app/${WORKSPACE}
+RUN mkdir -p /app/relay-state && chown -R node:node /app/${WORKSPACE} /app/relay-state
 WORKDIR /app/${WORKSPACE}
 USER node
 ENTRYPOINT ["npm", "start", "--"]

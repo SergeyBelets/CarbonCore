@@ -15,6 +15,17 @@ abstract contract ModuleBase is ERC2771Context {
 
     IAddressBook public immutable addressBook;
 
+    error ReleasePaused();
+
+    modifier whenOpen() {
+        if (!addressBook.writesOpen()) revert ReleasePaused();
+        _;
+    }
+
+    function _consumeOperation(uint256 profile) internal {
+        addressBook.consumeOperation(_msgSender(), profile, _msgData());
+    }
+
     constructor(IAddressBook addressBook_, address trustedForwarder) ERC2771Context(trustedForwarder) {
         addressBook = addressBook_;
     }
@@ -36,6 +47,10 @@ abstract contract ModuleBase is ERC2771Context {
 
     function _requireModule(bytes32 key) internal view {
         if (msg.sender != addressBook.getModule(key)) revert UnauthorizedModule(msg.sender);
+    }
+
+    function _requireActive(bytes32 key) internal view {
+        if (address(this) != addressBook.getModule(key)) revert UnauthorizedModule(address(this));
     }
 
     function _module(bytes32 key) internal view returns (address) {

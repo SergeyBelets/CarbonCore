@@ -74,11 +74,20 @@ export default createConfig({
       ethGetLogsBlockRange,
     },
   },
+  // Contract status expires on the first *block* strictly after validUntil.
+  blocks: { RegistryClock: { chain, startBlock, interval: 1 } },
   contracts: {
     AddressBook: { chain, abi: AddressBookAbi, address: d.addressBook, startBlock },
     ParticipantNFT: { chain, abi: ParticipantNFTAbi, address: d.participantNft, startBlock },
     RoleRegistry: { chain, abi: RoleRegistryAbi, address: d.roleRegistry, startBlock },
-    ReferenceRegistry: { chain, abi: ReferenceRegistryAbi, address: d.referenceRegistry, startBlock },
+    // Follow every address linked by the book. Handlers below also check the active
+    // slot in log order, including a switch and rollback within a single block.
+    ReferenceRegistry: {
+      chain, abi: ReferenceRegistryAbi, startBlock,
+      address: factory({
+        address: d.addressBook, event: getAbiItem({ abi: AddressBookAbi, name: "ModuleSet" }), parameter: "current",
+      }),
+    },
     StandardsRegistry: { chain, abi: StandardsRegistryAbi, address: d.standardsRegistry, startBlock },
     TerritoryRegistry: { chain, abi: TerritoryRegistryAbi, address: d.territoryRegistry, startBlock },
     VintageRegistry: { chain, abi: VintageRegistryAbi, address: d.vintageRegistry, startBlock },

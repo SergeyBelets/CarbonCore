@@ -143,6 +143,52 @@
   },
   {
     "type": "function",
+    "name": "coverageDecision",
+    "inputs": [
+      {
+        "name": "vintageId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct IVintageRegistry.CoverageDecision",
+        "components": [
+          {
+            "name": "revision",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "blockNumber",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "vvbTokenId",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "basisHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "kind",
+            "type": "uint8",
+            "internalType": "enum IVintageRegistry.DecisionKind"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "creditingStartOf",
     "inputs": [
       {
@@ -272,6 +318,19 @@
             "internalType": "bool"
           }
         ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "hasHistory",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -1296,6 +1355,11 @@
         "internalType": "uint256"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "ReleasePaused",
+    "inputs": []
   },
   {
     "type": "error",

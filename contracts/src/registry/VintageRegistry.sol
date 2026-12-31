@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-CarbonCore-Proprietary
 pragma solidity 0.8.33;
 
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ModuleBase} from "../base/ModuleBase.sol";
 import {IAddressBook} from "../interfaces/IAddressBook.sol";
 import {IVintageRegistry} from "../interfaces/IVintageRegistry.sol";
@@ -38,6 +39,8 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         mapping(uint256 vintageId => Vintage) vintages;
         mapping(uint256 territoryId => uint256[] vintageIds) territoryVintages;
         mapping(uint256 territoryId => CreditingStart) creditingStarts;
+        bool hasCreditingStarts;
+        mapping(uint256 vintageId => CoverageDecision) decisions;
     }
 
     // keccak256(abi.encode(uint256(keccak256("carboncore.storage.VintageRegistry")) - 1)) & ~bytes32(uint256(0xff))
@@ -52,12 +55,15 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     /// @inheritdoc IVintageRegistry
     function submitReport(uint256 territoryId, uint64 periodStart, bytes32 reportHash, string calldata uri)
         external
+        whenOpen
         returns (uint256 vintageId)
     {
         ITerritoryRegistry.Territory memory t = _validatedTerritory(territoryId);
         _requireProponent(territoryId, t);
+        _consumeOperation(t.proponentTokenId);
         _requireReport(reportHash, uri);
 
+        _requireActive(ModuleKeys.VINTAGE_REGISTRY);
         uint64 periodEnd = VintagePeriod.endOf(periodStart);
         uint64 creditingStart = _creditingStart(territoryId, t);
         if (periodStart < creditingStart || periodEnd > t.validUntil) {
@@ -86,7 +92,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     }
 
     /// @inheritdoc IVintageRegistry
-    function resubmitReport(uint256 vintageId, bytes32 reportHash, string calldata uri) external {
+    function resubmitReport(uint256 vintageId, bytes32 reportHash, string calldata uri) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         ITerritoryRegistry.Territory memory t = _territoryRegistry().getTerritory(v.territoryId);
         _requireProponent(v.territoryId, t);
@@ -106,29 +112,32 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IVintageRegistry
-    function setCreditingStart(uint256 territoryId, uint64 creditingStart, bytes32 basisHash) external {
+    function setCreditingStart(uint256 territoryId, uint64 creditingStart, bytes32 basisHash) external whenOpen {
         uint256 vvbTokenId = _requireTerritoryVvb(territoryId, 0);
         if (basisHash == bytes32(0)) revert EmptyHash();
         uint64 validFrom = _territoryRegistry().getTerritory(territoryId).validFrom;
         if (creditingStart == 0 || creditingStart >= validFrom) {
             revert InvalidCreditingStart(creditingStart, validFrom);
         }
+        _requireActive(ModuleKeys.VINTAGE_REGISTRY);
+        _storage().hasCreditingStarts = true;
         _storage().creditingStarts[territoryId] = CreditingStart({start: creditingStart, validFrom: validFrom});
         emit CreditingStartSet(territoryId, vvbTokenId, creditingStart, basisHash);
     }
 
     /// @inheritdoc IVintageRegistry
-    function startVerification(uint256 vintageId) external {
+    function startVerification(uint256 vintageId) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.REPORT_SUBMITTED);
         uint256 vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
+        _consumeOperation(vvbTokenId);
         v.vvbTokenId = vvbTokenId;
         _setStatus(vintageId, v, VintageStatus.UNDER_VERIFICATION);
         emit VerificationStarted(vintageId, vvbTokenId);
     }
 
     /// @inheritdoc IVintageRegistry
-    function requestRevision(uint256 vintageId, bytes32 commentHash) external {
+    function requestRevision(uint256 vintageId, bytes32 commentHash) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.UNDER_VERIFICATION);
         uint256 vvbTokenId = _requireVerifyingVvb(vintageId, v);
@@ -138,7 +147,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     }
 
     /// @inheritdoc IVintageRegistry
-    function reject(uint256 vintageId, bytes32 reasonHash) external {
+    function reject(uint256 vintageId, bytes32 reasonHash) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.UNDER_VERIFICATION);
         uint256 vvbTokenId = _requireVerifyingVvb(vintageId, v);
@@ -148,7 +157,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     }
 
     /// @inheritdoc IVintageRegistry
-    function authorize(uint256 vintageId, uint256 tonnes, uint16 bufferBps, uint64 verifiedThrough) external {
+    function authorize(uint256 vintageId, uint256 tonnes, uint16 bufferBps, uint64 verifiedThrough) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.UNDER_VERIFICATION);
         uint256 vvbTokenId = _requireVerifyingVvb(vintageId, v);
@@ -175,7 +184,11 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IVintageRegistry
-    function attestArticle6(uint256 vintageId, bytes32 loaHash, bool correspondingAdjustment) external onlyAdmin {
+    function attestArticle6(uint256 vintageId, bytes32 loaHash, bool correspondingAdjustment)
+        external
+        whenOpen
+        onlyAdmin
+    {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.AUTHORIZED);
         if (v.article6Mode == ITerritoryRegistry.Article6Mode.NONE) revert Article6NotApplicable(vintageId);
@@ -191,7 +204,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IVintageRegistry
-    function markIssued(uint256 vintageId, address token) external {
+    function markIssued(uint256 vintageId, address token) external whenOpen {
         _requireModule(ModuleKeys.ISSUANCE_MANAGER);
         Vintage storage v = _vintage(vintageId);
         if (token == address(0)) revert ZeroAddress();
@@ -205,12 +218,13 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         }
         v.token = token;
         v.actualTonnes = v.tonnes;
+        _applyDecision(vintageId, DecisionKind.ISSUANCE, v.vvbTokenId, v.reportHash);
         _setStatus(vintageId, v, VintageStatus.ISSUED);
         emit VintageIssued(vintageId, token);
     }
 
     /// @inheritdoc IVintageRegistry
-    function markShortfallSettled(uint256 vintageId) external {
+    function markShortfallSettled(uint256 vintageId) external whenOpen {
         _requireModule(ModuleKeys.ISSUANCE_MANAGER);
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.SHORTFALL);
@@ -219,6 +233,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         uint256 processed = v.shortfallTonnes;
         uint256 remaining = _shortfall(vintageId, v);
         if (remaining == 0) {
+            v.shortfallTonnes = 0;
             _setStatus(vintageId, v, VintageStatus.VERIFIED);
             emit ShortfallSettled(vintageId, processed);
         } else {
@@ -232,7 +247,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IVintageRegistry
-    function submitMonitoringReport(uint256 vintageId, bytes32 reportHash, string calldata uri) external {
+    function submitMonitoringReport(uint256 vintageId, bytes32 reportHash, string calldata uri) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         if (v.status != VintageStatus.ISSUED && v.status != VintageStatus.MONITORING_REVISION) {
             revert InvalidVintageStatus(vintageId, v.status);
@@ -246,7 +261,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     }
 
     /// @inheritdoc IVintageRegistry
-    function requestMonitoringRevision(uint256 vintageId, bytes32 commentHash) external {
+    function requestMonitoringRevision(uint256 vintageId, bytes32 commentHash) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.MONITORING_SUBMITTED);
         uint256 vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
@@ -256,24 +271,25 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     }
 
     /// @inheritdoc IVintageRegistry
-    function verifyMonitoring(uint256 vintageId, uint256 actualTonnes) external {
+    function verifyMonitoring(uint256 vintageId, uint256 actualTonnes) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.MONITORING_SUBMITTED);
         uint256 vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
         uint256 shortfall = _recordActual(vintageId, v, actualTonnes);
         _setStatus(vintageId, v, shortfall == 0 ? VintageStatus.VERIFIED : VintageStatus.SHORTFALL);
+        _applyDecision(vintageId, DecisionKind.MONITORING, vvbTokenId, v.monitoringReportHash);
         emit MonitoringVerified(vintageId, vvbTokenId, actualTonnes, shortfall);
     }
 
     /// @inheritdoc IVintageRegistry
-    function correctVolume(uint256 vintageId, uint256 actualTonnes, bytes32 reasonHash) external {
+    function correctVolume(uint256 vintageId, uint256 actualTonnes, bytes32 reasonHash) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         if (v.token == address(0)) revert InvalidVintageStatus(vintageId, v.status);
         uint256 vvbTokenId = _requireTerritoryVvb(v.territoryId, vintageId);
         if (reasonHash == bytes32(0)) revert EmptyHash();
         uint256 shortfall = _recordActual(vintageId, v, actualTonnes);
-        // IssuanceManager publishes this hash as the reason of the reversal.
-        v.monitoringReportHash = reasonHash;
+        // A correction must never overwrite a submitted monitoring report.
+        _applyDecision(vintageId, DecisionKind.CORRECTION, vvbTokenId, reasonHash);
         if (shortfall > 0) {
             if (v.status != VintageStatus.SHORTFALL) _setStatus(vintageId, v, VintageStatus.SHORTFALL);
         } else if (v.status == VintageStatus.SHORTFALL) {
@@ -287,18 +303,19 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IVintageRegistry
-    function confirmCoverage(uint256 vintageId) external {
+    function confirmCoverage(uint256 vintageId) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         _requireStatus(vintageId, v, VintageStatus.SHORTFALL);
         uint256 remaining = _shortfall(vintageId, v);
         if (remaining > 0) revert NotCovered(vintageId, remaining);
         uint256 processed = v.shortfallTonnes;
+        v.shortfallTonnes = 0;
         _setStatus(vintageId, v, VintageStatus.VERIFIED);
         emit ShortfallSettled(vintageId, processed);
     }
 
     /// @inheritdoc IVintageRegistry
-    function resetForNewVvb(uint256 vintageId) external {
+    function resetForNewVvb(uint256 vintageId) external whenOpen {
         Vintage storage v = _vintage(vintageId);
         VintageStatus s = v.status;
         if (
@@ -328,7 +345,27 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
 
     /// @inheritdoc IVintageRegistry
     function getVintage(uint256 vintageId) external view returns (Vintage memory) {
-        return _vintage(vintageId);
+        Vintage storage stored = _vintage(vintageId);
+        Vintage memory snapshot = stored;
+        // A later burn (including a territory reversal) can change the gap independently.
+        // Keep the lock until confirmCoverage or settlement explicitly closes it.
+        if (snapshot.status == VintageStatus.SHORTFALL) snapshot.shortfallTonnes = _shortfall(vintageId, stored);
+        return snapshot;
+    }
+
+    /// @inheritdoc IVintageRegistry
+    function coverageDecision(uint256 vintageId) external view returns (CoverageDecision memory) {
+        _vintage(vintageId);
+        return _storage().decisions[vintageId];
+    }
+
+    function _applyDecision(uint256 vintageId, DecisionKind kind, uint256 vvbTokenId, bytes32 basisHash) private {
+        CoverageDecision storage decision = _storage().decisions[vintageId];
+        decision.revision++;
+        decision.blockNumber = block.number;
+        decision.vvbTokenId = vvbTokenId;
+        decision.basisHash = basisHash;
+        decision.kind = kind;
     }
 
     /// @inheritdoc IVintageRegistry
@@ -401,6 +438,11 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         if (v.vvbTokenId != vvbTokenId) revert VvbChanged(vintageId, v.vvbTokenId, vvbTokenId);
     }
 
+    /// @notice An empty vintage list alone does not exclude prior VVB decisions.
+    function hasHistory() external view returns (bool) {
+        return _storage().vintageCount != 0 || _storage().hasCreditingStarts;
+    }
+
     function _creditingStart(uint256 territoryId, ITerritoryRegistry.Territory memory t) private view returns (uint64) {
         CreditingStart storage c = _storage().creditingStarts[territoryId];
         return c.start != 0 && c.validFrom == t.validFrom ? c.start : t.validFrom;
@@ -421,7 +463,7 @@ contract VintageRegistry is IVintageRegistry, ModuleBase {
         uint256 liability = IERC20(v.token).totalSupply()
             + IRetirementRegistry(_module(ModuleKeys.RETIREMENT_REGISTRY)).retiredAmount(vintageId);
         // Compared in tonnes, so that a large `actualTonnes` cannot overflow.
-        uint256 liabilityTonnes = (liability + TONNE - 1) / TONNE;
+        uint256 liabilityTonnes = Math.ceilDiv(liability, TONNE);
         return liabilityTonnes > v.actualTonnes ? liabilityTonnes - v.actualTonnes : 0;
     }
 

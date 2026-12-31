@@ -5,7 +5,7 @@ import type { Abi, AbiFunction, AbiParameter, Address } from "viem";
 import { erc20Abi, getAbiItem, parseUnits, keccak256, stringToHex, isAddress } from "viem";
 import { publicClient } from "../contracts/contracts.ts";
 import { describeError } from "../contracts/errors.ts";
-import { execute, gasPayer, type Call, type Stage } from "../contracts/pipeline.ts";
+import { authorize, execute, Pending, resume, type Progress, type Trace, type Call, type Stage } from "../contracts/pipeline.ts";
 import { uploadDocument } from "../documents/documents.ts";
 import { gql, type Page } from "../data/indexer.ts";
 import { t } from "../i18n/i18n.ts";
@@ -227,43 +227,86 @@ const stageKey: Record<Stage, string> = {
   confirmed: "tx.confirmed",
 };
 
-export function renderAction(action: Action): HTMLElement {
+export function renderAction(action: Action): HTMLFormElement {
   const item = getAbiItem({ abi: action.abi, name: action.fn }) as AbiFunction | undefined;
   if (!item || item.type !== "function") throw new Error(`ABI has no function ${action.fn}`);
   const fields = new Map<string, FieldState>();
   collect(item.inputs, "", action.fields ?? {}, fields);
 
   const status = h("div", { class: "tx-status" });
+  const records = h("div", { class: "tx-records" });
   const payer = h("div", { class: "gas-payer" });
   const button = h("button", { type: "submit" }, t(action.label)) as HTMLButtonElement;
-  const form = h("form", { class: "action" }, h("h4", {}, t(action.label)), ...[...fields.values()].map((f) => f.element).filter((e): e is HTMLElement => e !== null), payer, button, status);
+  const form = h("form", { class: "action" }, h("h4", {}, t(action.label)), ...[...fields.values()].map((f) => f.element).filter((e): e is HTMLElement => e !== null), payer, button, status, records);
 
   const call = (args: unknown[]): Call => ({ address: action.address(), abi: action.abi, functionName: action.fn, args });
 
+  let recovery: { trace: Trace; preparation: boolean } | null = null;
+  let preparation = false;
+  const rows = new Map<string, HTMLElement>();
+  const progress: Progress = {
+    stage: (stage) => { status.textContent = t(stageKey[stage]); },
+    payer: (text) => { payer.textContent = text; },
+    trace: (trace) => {
+      const row = rows.get(trace.key) ?? h("div", {});
+      if (!rows.has(trace.key)) {
+        rows.set(trace.key, row);
+        records.append(row);
+      }
+      row.replaceChildren();
+      if (trace.operation) {
+        row.append(h("a", { href: "#/operation/" + trace.operation, title: trace.operation },
+          t("tx.operation") + " " + shortHex(trace.operation)), " ");
+      }
+      if (trace.requestId) {
+        row.append(h("a", { href: "#/result/" + trace.requestId, title: trace.requestId },
+          t("tx.track") + " " + shortHex(trace.requestId)), " ");
+      }
+      if (trace.hash) row.append(h("code", { title: trace.hash }, trace.hash));
+    },
+  };
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (button.disabled) return;
     void (async () => {
       button.disabled = true;
       status.className = "tx-status";
       try {
-        if (!isRightChain()) throw new Error(t("error.wrongNetwork"));
-        uploadedUris.clear();
-        const args = await readArgs(item.inputs, fields);
-        for (const pre of (await action.prepare?.(args)) ?? []) {
-          status.textContent = t("tx.preparing", { fn: pre.functionName });
-          await execute(pre, (s) => (status.textContent = `${pre.functionName}: ${t(stageKey[s])}`));
+        let result;
+        if (recovery) {
+          preparation = recovery.preparation;
+          result = await resume(recovery.trace, progress);
+          recovery = null;
+        } else {
+          preparation = false;
+          if (!isRightChain()) throw new Error(t("error.wrongNetwork"));
+          uploadedUris.clear();
+          const args = await readArgs(item.inputs, fields);
+          const main = action.prepare ? await authorize(call(args), progress) : call(args);
+          for (const pre of (await action.prepare?.(args)) ?? []) {
+            preparation = true;
+            status.textContent = t("tx.preparing", { fn: pre.functionName });
+            await execute(pre, progress, main);
+          }
+          preparation = false;
+          result = await execute(main, progress);
         }
-        const c = call(args);
-        payer.textContent = t((await gasPayer(c)) === "sponsored" ? "tx.gasSponsored" : "tx.gasUser");
-        const result = await execute(c, (s) => (status.textContent = t(stageKey[s])));
         status.className = "tx-status ok";
-        status.replaceChildren(t("tx.done"), " ", h("code", {}, shortHex(result.hash)));
-        notify(h("span", {}, h("strong", {}, t(action.label)), " · ", t("tx.done"), " ", h("code", { title: result.hash }, shortHex(result.hash))), "ok");
-        action.onDone?.();
+        status.replaceChildren(t("tx.done"), " ", h("code", { title: result.hash }, shortHex(result.hash)));
+        // A recovered approval must never submit the main action automatically.
+        if (!preparation) {
+          notify(h("span", {}, h("strong", {}, t(action.label)), " · ", t("tx.done"), " ",
+            h("code", { title: result.hash }, result.hash)), "ok");
+          action.onDone?.();
+        }
       } catch (error) {
-        status.className = "tx-status error";
+        recovery = error instanceof Pending ? { trace: error.trace, preparation } : null;
+        status.className = recovery ? "tx-status notice" : "tx-status error";
         status.textContent = describeError(error);
+        const trace = recovery?.trace;
+        if (trace?.hash) status.append(" ", h("code", { title: trace.hash }, trace.hash));
       } finally {
+        button.textContent = t(recovery ? "tx.checkOnly" : action.label);
         button.disabled = false;
       }
     })();

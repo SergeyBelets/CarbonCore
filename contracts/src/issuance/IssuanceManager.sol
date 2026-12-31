@@ -39,6 +39,7 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
         string tokenSymbolPrefix;
         mapping(uint256 territoryId => string name) territoryNames;
         mapping(bytes32 nameKey => uint256 territoryId) territoryOfName;
+        bool hasNames;
     }
 
     // keccak256(abi.encode(uint256(keccak256("carboncore.storage.IssuanceManager")) - 1)) & ~bytes32(uint256(0xff))
@@ -73,7 +74,7 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IIssuanceManager
-    function setTerritoryName(uint256 territoryId, string calldata name) external {
+    function setTerritoryName(uint256 territoryId, string calldata name) external whenOpen {
         ITerritoryRegistry.Territory memory t = _territoryRegistry().getTerritory(territoryId);
         _requireTerritoryVvb(territoryId, t);
         if (!t.standardPinned) revert TerritoryNotValidated(territoryId);
@@ -86,6 +87,8 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
         bytes memory previous = bytes($.territoryNames[territoryId]);
         if (previous.length != 0) delete $.territoryOfName[_nameKey(previous)];
         $.territoryOfName[key] = territoryId;
+        _requireActive(ModuleKeys.ISSUANCE_MANAGER);
+        $.hasNames = true;
         $.territoryNames[territoryId] = name;
         emit TerritoryNameSet(territoryId, t.vvbTokenId, name);
     }
@@ -95,7 +98,7 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IIssuanceManager
-    function issue(uint256 vintageId) external returns (address token) {
+    function issue(uint256 vintageId) external whenOpen returns (address token) {
         IVintageRegistry vintages = _vintageRegistry();
         IVintageRegistry.Vintage memory v = vintages.getVintage(vintageId);
         bool issuable = v.status == IVintageRegistry.VintageStatus.ART6_ATTESTED
@@ -130,22 +133,22 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IIssuanceManager
-    function settleShortfall(uint256 vintageId) external {
+    function settleShortfall(uint256 vintageId) external whenOpen {
         IVintageRegistry vintages = _vintageRegistry();
         IVintageRegistry.Vintage memory v = vintages.getVintage(vintageId);
         if (v.status != IVintageRegistry.VintageStatus.SHORTFALL) revert NotShortfall(vintageId);
         uint256 amount = v.shortfallTonnes * TONNE;
         Burned memory b = _waterfall(v.territoryId, vintageId, amount);
+        bytes32 basis = vintages.coverageDecision(vintageId).basisHash;
         vintages.markShortfallSettled(vintageId);
-        emit Reversal(
-            v.territoryId, vintageId, amount, b.buffer, b.owner, b.escrow, b.remaining, v.monitoringReportHash
-        );
+        emit Reversal(v.territoryId, vintageId, amount, b.buffer, b.owner, b.escrow, b.remaining, basis);
     }
 
     /// @inheritdoc IIssuanceManager
-    function reverse(uint256 territoryId, uint256 tonnes, bytes32 reasonHash) external {
+    function reverse(uint256 territoryId, uint256 tonnes, bytes32 reasonHash) external whenOpen {
         ITerritoryRegistry.Territory memory t = _territoryRegistry().getTerritory(territoryId);
         _requireTerritoryVvb(territoryId, t);
+        _consumeOperation(t.vvbTokenId);
         if (tonnes == 0) revert ZeroTonnes();
         if (reasonHash == bytes32(0)) revert EmptyHash();
         if (_storage().issued[territoryId].length == 0) revert NothingIssued(territoryId);
@@ -159,7 +162,7 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
     // ------------------------------------------------------------------
 
     /// @inheritdoc IIssuanceManager
-    function releaseBuffer(uint256 vintageId) external {
+    function releaseBuffer(uint256 vintageId) external whenOpen {
         IssuanceManagerStorage storage $ = _storage();
         address token = $.tokenOf[vintageId];
         if (token == address(0)) revert NotIssued(vintageId);
@@ -178,6 +181,11 @@ contract IssuanceManager is IIssuanceManager, ModuleBase {
     // ------------------------------------------------------------------
     // Views
     // ------------------------------------------------------------------
+
+    /// @notice A name may have been attested before the first vintage.
+    function hasHistory() external view returns (bool) {
+        return _storage().hasNames;
+    }
 
     /// @inheritdoc IIssuanceManager
     function territoryNameOf(uint256 territoryId) external view returns (string memory) {

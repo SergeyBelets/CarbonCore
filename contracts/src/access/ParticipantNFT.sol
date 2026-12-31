@@ -22,6 +22,7 @@ contract ParticipantNFT is IParticipantNFT, ERC721, ModuleBase {
     struct ParticipantNFTStorage {
         uint256 lastTokenId;
         mapping(uint256 tokenId => Profile) profiles;
+        mapping(uint256 tokenId => uint256) ownershipVersions;
     }
 
     // keccak256(abi.encode(uint256(keccak256("carboncore.storage.ParticipantNFT")) - 1)) & ~bytes32(uint256(0xff))
@@ -33,7 +34,7 @@ contract ParticipantNFT is IParticipantNFT, ERC721, ModuleBase {
     {}
 
     /// @inheritdoc IParticipantNFT
-    function createProfile(bytes32 kycHash_, string calldata profileUri_) external returns (uint256 tokenId) {
+    function createProfile(bytes32 kycHash_, string calldata profileUri_) external whenOpen returns (uint256 tokenId) {
         if (bytes(profileUri_).length == 0) revert EmptyProfileUri();
         ParticipantNFTStorage storage $ = _storage();
         tokenId = ++$.lastTokenId;
@@ -44,8 +45,9 @@ contract ParticipantNFT is IParticipantNFT, ERC721, ModuleBase {
     }
 
     /// @inheritdoc IParticipantNFT
-    function updateProfile(uint256 tokenId, bytes32 kycHash_, string calldata profileUri_) external {
+    function updateProfile(uint256 tokenId, bytes32 kycHash_, string calldata profileUri_) external whenOpen {
         _requireTokenOwner(tokenId);
+        _consumeOperation(tokenId);
         if (bytes(profileUri_).length == 0) revert EmptyProfileUri();
         _storage().profiles[tokenId] = Profile(kycHash_, profileUri_);
         emit ProfileUpdated(tokenId, kycHash_, profileUri_);
@@ -70,6 +72,16 @@ contract ParticipantNFT is IParticipantNFT, ERC721, ModuleBase {
 
     function totalProfiles() external view returns (uint256) {
         return _storage().lastTokenId;
+    }
+
+    function ownershipVersion(uint256 tokenId) external view returns (uint256) {
+        _requireOwned(tokenId);
+        return _storage().ownershipVersions[tokenId];
+    }
+
+    function _update(address to, uint256 tokenId, address auth) internal override whenOpen returns (address from) {
+        from = super._update(to, tokenId, auth);
+        if (from != to) ++_storage().ownershipVersions[tokenId];
     }
 
     function _participantNft() internal view override returns (IParticipantNFT) {
