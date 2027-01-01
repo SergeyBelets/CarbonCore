@@ -1,0 +1,43 @@
+name: Verify CarbonCore
+
+on:
+  push:
+  pull_request:
+  merge_group:
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.22.3"
+          cache: npm
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.11.0
+      - name: Match the checkout to the exact event commit
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: npm run verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: carboncore-verified-${{ github.sha }}
+          path: |
+            contracts/deployments-out/code-sizes.json
+            contracts/deployments-out/loopback-code.json
+            contracts/deployments-out/loopback-index.json
+            contracts/deployments-out/loopback-populated.json
+            contracts/deployments-out/verified.json
+          if-no-files-found: error

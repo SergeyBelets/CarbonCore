@@ -9,3 +9,8 @@ contracts/deployments-out/
 indexer/.ponder/
 indexer/generated/
 deploy/ec2/out/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.relay-policy.json
+.verification/
