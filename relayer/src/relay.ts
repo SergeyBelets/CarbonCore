@@ -420,7 +420,8 @@ export async function monitor(ctx: RelayContext) {
       if (treasury.status().state.pause === "UNCERTAIN" && treasury.outstanding().length) return;
       treasury.check(snapshot, undefined, true);
     } catch (err) {
-      if (!(err instanceof BudgetError)) treasury.freeze("RPC");
+      // Keep a release, network, clock or permission problem distinct from a transport failure.
+      if (!(err instanceof BudgetError)) treasury.freeze(err instanceof Unavailable ? err.reason : "RPC");
     }
   });
 }

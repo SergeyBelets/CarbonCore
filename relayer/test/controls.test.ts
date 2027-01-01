@@ -140,6 +140,8 @@ test("an RPC interruption never clears an ambiguous send, even after apparently 
   assert.equal(t.status().heldWei, "200");
   t.freeze("UNCERTAIN");
   t.freeze("RPC");
+  assert.equal(t.status().recovery, "RECONCILE");
+  assert.equal(t.status().current, 3);
   for (const height of [103n, 104n]) assert.throws(() => t.check({ ...s, height }, undefined, true), { reason: "UNCERTAIN" });
   assert.throws(() => t.acknowledge(3, "incident", true), /outstanding/);
   t.settle(msg(1).hash, 103n, 86399n, 50n);

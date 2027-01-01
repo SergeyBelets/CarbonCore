@@ -20,7 +20,8 @@ export type Snapshot = {
   gas: bigint;
 };
 export type Reservation = { id: Hex; hash: Hex; nonce: number; ceiling: string };
-export type BudgetState = "NEW_LEDGER" | "BUDGET" | "FEE" | "FUNDS" | "CAPACITY" | "UNCERTAIN" | "RPC" | "CONFLICT";
+export type BudgetState = "NEW_LEDGER" | "BUDGET" | "FEE" | "FUNDS" | "CAPACITY" | "UNCERTAIN" | "RPC" | "CONFLICT" |
+  "NETWORK" | "STALE_HEAD" | "POLICY" | "RELEASE";
 export class BudgetError extends Error {
   reason: BudgetState;
   constructor(reason: BudgetState) { super(reason); this.reason = reason; }
@@ -116,14 +117,30 @@ export class Treasury {
   }
 
   status() {
-    const pending = this.outstanding();
-    return {
-      heldWei: pending.reduce((total,j) => total + BigInt(j.ceiling), 0n).toString(),
-      state: this.db.prepare("SELECT * FROM control").get()!,
-      pending,
-      reconciled: this.db.prepare("SELECT original,mined,reference,checkedAt FROM replacements ORDER BY checkedAt DESC LIMIT 20").all(),
-      signals: this.db.prepare("SELECT seq,reason,created FROM messages WHERE ack IS NULL ORDER BY seq DESC LIMIT 100").all().reverse(),
-    };
+    // Read one SQLite snapshot, even if a different process acknowledges an alert.
+    this.db.exec("BEGIN");
+    try {
+      const pending = this.outstanding();
+      const state = this.db.prepare("SELECT * FROM control").get()!;
+      const recovery = !state.pause ? "OPEN"
+        : state.pause === "UNCERTAIN" && pending.length ? "RECONCILE"
+        : Number(state.healthy) < 2 ? "OBSERVE" : "OPERATOR";
+      // Always include the current stop, even if there is a backlog of old signals.
+      const current = state.pause
+        ? this.db.prepare("SELECT max(seq) AS seq FROM messages WHERE reason=? AND ack IS NULL").get(state.pause)?.seq
+        : null;
+      const snapshot = {
+        heldWei: pending.reduce((total,j) => total + BigInt(j.ceiling), 0n).toString(),
+        state, recovery, current, pending,
+        reconciled: this.db.prepare("SELECT original,mined,reference,checkedAt FROM replacements ORDER BY checkedAt DESC LIMIT 20").all(),
+        signals: this.db.prepare("SELECT seq,reason,created FROM messages WHERE ack IS NULL ORDER BY seq DESC LIMIT 100").all().reverse(),
+      };
+      this.db.exec("COMMIT");
+      return snapshot;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   /** Operator command, local file only. Reading /ready cannot acknowledge an incident. */

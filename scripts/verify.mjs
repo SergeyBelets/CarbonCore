@@ -28,7 +28,8 @@ run("forge", ["build"], contracts);
 run("node", ["contracts/script/export-abi.mjs", "--check"]);
 run("node", ["contracts/script/sizes.mjs"]);
 run("node", ["--test", "contracts/script/sizes.test.mjs", "contracts/script/deployment-check.test.mjs", "contracts/script/verify-code.test.mjs"]);
-run("node", ["--test", "scripts/rehearse-index.test.mjs", "scripts/release.test.mjs", "scripts/legacy-register.test.mjs"]);
+run("node", ["--test", "scripts/rehearse-index.test.mjs", "scripts/release.test.mjs", "scripts/legacy-register.test.mjs",
+  "scripts/operator.test.mjs", "scripts/relay-lifecycle.test.mjs"]);
 run("node", ["scripts/local-business.mjs", "inventory"]);
 run("node", ["scripts/local-business.mjs", "smoke"]);
 run("forge", ["test"], contracts);
