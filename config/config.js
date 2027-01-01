@@ -24,6 +24,9 @@ export const config = {
     gasPollMaxErrors: 30,
     priorityFeeGwei: "0.01",
     maxFeeMultiplier: 2,
+    // deploy-capped.mjs: hard limit of the gas price (base fee + tip) and the tip inside it. Transactions wait
+    // (after the first one, sent once the base fee is at or below startBaseFeeGwei) wait in the mempool while the base fee is above the limit. 0.001 gwei is the default minimum tip of a Geth block producer.
+    cappedDeploy: { startBaseFeeGwei: "0.035", maxFeeGwei: "0.038", priorityFeeGwei: "0.001", pollSeconds: 12 },
   },
 
   // Every application selects one network explicitly by name (see selectNetwork).

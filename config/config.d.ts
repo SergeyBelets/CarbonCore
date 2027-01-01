@@ -57,6 +57,7 @@ export declare const config: {
     gasPollMaxErrors: number;
     priorityFeeGwei: string;
     maxFeeMultiplier: number;
+    cappedDeploy: { startBaseFeeGwei: string; maxFeeGwei: string; priorityFeeGwei: string; pollSeconds: number };
   };
   networks: Record<string, NetworkConfig>;
   relayer: {
