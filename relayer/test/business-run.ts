@@ -34,7 +34,8 @@ import { monitor, relay } from "../src/relay.ts";
 export async function businessRun(t: TestContext, mode: "compatibility" | "inventory" | "pilot" | "smoke") {
   const strict = mode !== "compatibility";
   const pilot = mode === "pilot";
-  const port = pilot ? 18562 : strict ? 18563 : 18547;
+  const port = pilot ? Number(process.env.CARBONCORE_PILOT_PORT ?? 18562) : strict ? 18563 : 18547;
+  if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw Error("Invalid local test port");
   const dir = mkdtempSync(join(tmpdir(), "cc-business-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
   const tokenPath = new URL("../../contracts/out/TestStablecoin.sol/TestStablecoin.json", import.meta.url);
