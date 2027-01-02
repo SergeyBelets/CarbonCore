@@ -79,6 +79,19 @@ Tests use only real contracts. The local ERC-20 fixture in `test/utils/TestStabl
 
 Proprietary, see `/LICENSE`. SPDX identifier: `LicenseRef-CarbonCore-Proprietary`.
 
+## Deploying with a gas price limit
+
+`script/deploy-capped.mjs` deploys all contracts and never pays more than `contracts.cappedDeploy.maxFeeGwei` (base fee and tip together). It starts once the base fee is at or below `startBaseFeeGwei` and sends the transactions one by one. While the base fee is above the limit, the current transaction waits.
+
+```
+cast wallet import <keystore name> --interactive                                          # once
+node script/deploy-capped.mjs <network> <keystore name>                                   # simulation
+node script/deploy-capped.mjs <network> <keystore name> --broadcast --replace             # waits and deploys
+node script/check-deployment.mjs <network>
+```
+
+After an interruption run the same command again: it continues from the first transaction that is not mined. Keep `deployments-out/<network>-capped.json` until the end and send nothing else from the deployer wallet. Raising the limit by at least 10% in the config replaces the waiting transaction. Stopping the script does not cancel a transaction that is already in the mempool.
+
 ## Replacing VintageRegistry and IssuanceManager
 
 `script/deploy-issuance-modules.mjs` deploys a new `VintageRegistry` and `IssuanceManager` (with the token name prefix from `config/config.js`) and registers them as a pair on a compatible fresh deployment. The signer must be the Admin. Any vintage, crediting-start decision or territory name keeps the existing pair in place. The original PR #4 and #5 AddressBooks cannot run this procedure. See [the release checklist](../docs/pr5-fixes.md).
