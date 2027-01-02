@@ -9,7 +9,7 @@
 // The first transaction is sent once the base fee is at or below startBaseFeeGwei.
 // Transactions go out one by one in a fixed nonce order. The plan and every signed transaction are kept in
 // deployments-out/<network>-capped.json. After any interruption run the same command again: it continues from
-// the first transaction that is not mined and never signs a second one for a used nonce.
+// the first unmined step after verifying prior receipts. Replacements use the same nonce and operation.
 // Until it finishes, do not send anything else from the deployer wallet.
 // --replace overwrites an existing entry in config/deployments.json.
 
@@ -18,7 +18,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { config, required, selectNetwork } from "../../config/config.js";
+import { atomicJSON, confirmThrough, resumeFinalization, signingTip } from "./capped-recovery.mjs";
 
 const args = process.argv.slice(2);
 const [networkName, keystoreName] = args.filter((a) => !a.startsWith("--"));
@@ -156,13 +158,13 @@ function simulate() {
   return { chainId, deployer, startNonce, record, transactions };
 }
 function save(state) {
-  writeFileSync(`${statePath}.tmp`, `${JSON.stringify(state)}\n`);
-  renameSync(`${statePath}.tmp`, statePath);
+  atomicJSON(statePath, state);
 }
 
 const replace = args.includes("--replace");
 const entry = JSON.parse(readFileSync(deploymentsPath, "utf8"))[networkName];
-if (broadcast && entry && !replace) throw new Error(`config/deployments.json already has "${networkName}". Pass --replace to overwrite it.`);
+let state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : null;
+const finalizeOnly = broadcast && resumeFinalization(entry, state, replace, networkName);
 
 for (const file of readdirSync(outDir).filter((f) => f.startsWith(`${networkName}-capped-`) && f.endsWith("-done.json"))) {
   const finished = JSON.parse(readFileSync(join(outDir, file), "utf8")).record.addressBook;
@@ -171,7 +173,6 @@ for (const file of readdirSync(outDir).filter((f) => f.startsWith(`${networkName
   }
 }
 
-let state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : null;
 if (state) {
   if (state.chainId !== chainId || state.deployer !== deployer) throw new Error(`${statePath} belongs to another chain or wallet`);
   console.log(`Continuing the deployment saved in ${statePath}`);
@@ -206,9 +207,8 @@ save(state);
 function signedFor(i) {
   const t = state.transactions[i];
   const last = t.signed.at(-1);
-  if (last && cap * 10n < BigInt(last.maxFee) * 11n) return last;
-  const bumped = last ? (BigInt(last.tip) * 11n + 9n) / 10n : 0n;
-  const nextTip = bumped > tip ? bumped : tip;
+  const nextTip = signingTip(last, cap, tip);
+  if (nextTip === null) return last;
   const raw = cast(["mktx", ...wallet, "--rpc-url", rpcUrl, "--chain", String(chainId), "--nonce", String(state.startNonce + i),
     "--gas-limit", String(t.gas), "--gas-price", String(cap), "--priority-gas-price", String(nextTip),
     ...(t.create ? ["--create", t.data] : [t.to, t.data])]);
@@ -231,17 +231,15 @@ async function minedReceipt(i) {
 }
 
 let failures = 0;
-let reported = Math.max(done, 0);
+let reported = 0;
 let status = "";
 for (;;) {
   try {
     const i = (await nonceOf(deployer, "latest")) - state.startNonce;
-    if (i < 0 || i > total) throw new Error("FATAL: the deployer nonce does not match the plan");
-    for (; reported < i; reported++) {
-      const receipt = await minedReceipt(reported);
-      if (!receipt) throw new Error(`no receipt yet for nonce ${state.startNonce + reported}. If this repeats, another transaction used this nonce.`);
-      log(`${reported + 1}/${total} ${state.transactions[reported].label}: mined, ${gwei(BigInt(receipt.effectiveGasPrice))}`);
-    }
+    reported = await confirmThrough({
+      count: i, total, checked: reported, startNonce: state.startNonce, finalizeOnly, receiptAt: minedReceipt,
+      onConfirmed: (index, receipt) => log(`${index + 1}/${total} ${state.transactions[index].label}: mined, ${gwei(BigInt(receipt.effectiveGasPrice))}`),
+    });
     if (i === total) break;
     const block = await rpc("eth_getBlockByNumber", ["latest", false]);
     const baseFee = BigInt(block.baseFeePerGas);
@@ -281,8 +279,13 @@ for (let i = 0; i < total; i++) {
   paid += BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice);
 }
 const deployments = JSON.parse(readFileSync(deploymentsPath, "utf8"));
-deployments[networkName] = state.record;
-writeFileSync(deploymentsPath, `${JSON.stringify(deployments, null, 2)}\n`);
+if (!isDeepStrictEqual(deployments[networkName], entry)) {
+  throw new Error("The deployment entry changed while the script was running. Review it before resuming.");
+}
+if (!finalizeOnly) {
+  deployments[networkName] = state.record;
+  atomicJSON(deploymentsPath, deployments, true);
+}
 renameSync(statePath, join(outDir, `${networkName}-capped-${state.startNonce}-done.json`));
 console.log(`\nDeployed for ${eth(paid)}. Addresses written to config/deployments.json.`);
 if (state.deployer !== network.adminSafe.toLowerCase()) {
