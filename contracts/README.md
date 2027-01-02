@@ -92,6 +92,10 @@ node script/check-deployment.mjs <network>
 
 After an interruption run the same command again: it continues from the first transaction that is not mined. Keep `deployments-out/<network>-capped.json` until the end and send nothing else from the deployer wallet. Raising the limit by at least 10% in the config replaces the waiting transaction. Stopping the script does not cancel a transaction that is already in the mempool.
 
+On restart the script checks receipts for all mined steps before signing the next one. If a receipt is missing, verify the RPC view and the deployer's transaction history. If the configured limit is below the fee cap of a saved pending signature, the script stops before resubmitting it. The original signed transaction may still be mined at its original limit. Check its status before changing the limit again.
+
+If interrupted after saving the deployment entry, rerun the original command. A matching entry and a complete set of receipts allow the script to finish archiving the plan without submitting any further transactions. Keep the plan private and run only one deploy process per wallet and checkout.
+
 ## Replacing VintageRegistry and IssuanceManager
 
 `script/deploy-issuance-modules.mjs` deploys a new `VintageRegistry` and `IssuanceManager` (with the token name prefix from `config/config.js`) and registers them as a pair on a compatible fresh deployment. The signer must be the Admin. Any vintage, crediting-start decision or territory name keeps the existing pair in place. The original PR #4 and #5 AddressBooks cannot run this procedure. See [the release checklist](../docs/pr5-fixes.md).

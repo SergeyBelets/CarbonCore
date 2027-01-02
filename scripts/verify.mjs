@@ -24,6 +24,7 @@ const complete = startVerification(root);
 const contracts = join(root, "contracts");
 run("forge", ["--version"]);
 run("anvil", ["--version"]);
+run("node", ["--test", "contracts/script/capped-recovery.test.mjs"]);
 run("forge", ["build"], contracts);
 run("node", ["contracts/script/export-abi.mjs", "--check"]);
 run("node", ["contracts/script/sizes.mjs"]);
